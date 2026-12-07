@@ -20,7 +20,6 @@ from engine.base import BaseDownloader
 
 
 class DirectDownload(BaseDownloader):
-
     def _setup_formats(self) -> list | None:
         # direct download doesn't need to setup formats
         pass
@@ -72,17 +71,15 @@ class DirectDownload(BaseDownloader):
                 "--quiet=false",
                 "--human-readable=true",
                 f"--user-agent={ua}",
-                "-d", temp_dir,
-                "-o", filename,
+                "-d",
+                temp_dir,
+                "-o",
+                filename,
                 self._url,
             ]
 
             self._process = subprocess.Popen(
-                command,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                universal_newlines=True,
-                bufsize=1
+                command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, bufsize=1
             )
 
             while True:
@@ -101,17 +98,9 @@ class DirectDownload(BaseDownloader):
             self._process.wait(timeout=300)
             success = self._process.wait() == 0
             if not success:
-                raise subprocess.CalledProcessError(
-                    self._process.returncode, 
-                    command, 
-                    self._process.stderr.read()
-                )
+                raise subprocess.CalledProcessError(self._process.returncode, command, self._process.stderr.read())
             if self._process.returncode != 0:
-                raise subprocess.CalledProcessError(
-                    self._process.returncode, 
-                    command, 
-                    stderr
-                )
+                raise subprocess.CalledProcessError(self._process.returncode, command, stderr)
 
             files = [f for f in Path(temp_dir).glob("*") if f.is_file()]
             if not files:
@@ -147,8 +136,8 @@ class DirectDownload(BaseDownloader):
             return {"status": "complete"}
 
         progress_match = re.search(
-            r'\[#\w+\s+(?P<progress>[\d.]+[KMGTP]?iB)/(?P<total>[\d.]+[KMGTP]?iB)\(.*?\)\s+CN:\d+\s+DL:(?P<speed>[\d.]+[KMGTP]?iB)\s+ETA:(?P<eta>[\dhms]+)',
-            line
+            r"\[#\w+\s+(?P<progress>[\d.]+[KMGTP]?iB)/(?P<total>[\d.]+[KMGTP]?iB)\(.*?\)\s+CN:\d+\s+DL:(?P<speed>[\d.]+[KMGTP]?iB)\s+ETA:(?P<eta>[\dhms]+)",
+            line,
         )
 
         if progress_match:
@@ -157,7 +146,7 @@ class DirectDownload(BaseDownloader):
                 "downloaded_bytes": self.__parse_size(progress_match.group("progress")),
                 "total_bytes": self.__parse_size(progress_match.group("total")),
                 "_speed_str": f"{progress_match.group('speed')}/s",
-                "_eta_str": progress_match.group("eta")
+                "_eta_str": progress_match.group("eta"),
             }
 
         # Fallback check for summary lines
@@ -168,11 +157,19 @@ class DirectDownload(BaseDownloader):
 
     def __parse_size(self, size_str: str) -> int:
         units = {
-            "B": 1, 
-            "K": 1024, "KB": 1024, "KIB": 1024,
-            "M": 1024**2, "MB": 1024**2, "MIB": 1024**2,
-            "G": 1024**3, "GB": 1024**3, "GIB": 1024**3,
-            "T": 1024**4, "TB": 1024**4, "TIB": 1024**4
+            "B": 1,
+            "K": 1024,
+            "KB": 1024,
+            "KIB": 1024,
+            "M": 1024**2,
+            "MB": 1024**2,
+            "MIB": 1024**2,
+            "G": 1024**3,
+            "GB": 1024**3,
+            "GIB": 1024**3,
+            "T": 1024**4,
+            "TB": 1024**4,
+            "TIB": 1024**4,
         }
         match = re.match(r"([\d.]+)([A-Za-z]*)", size_str.replace("i", "").upper())
         if match:

@@ -41,7 +41,7 @@ def is_youtube(url: str) -> bool:
             return False
 
         parsed = urlparse(url)
-        return parsed.netloc.lower() in {'youtube.com', 'www.youtube.com', 'youtu.be'}
+        return parsed.netloc.lower() in {"youtube.com", "www.youtube.com", "youtu.be"}
 
     except Exception:
         return False

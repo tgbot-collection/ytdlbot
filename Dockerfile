@@ -1,16 +1,14 @@
 FROM python:3.12-alpine AS pybuilder
-ADD pyproject.toml pdm.lock /build/
+COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 WORKDIR /build
-RUN apk add alpine-sdk python3-dev musl-dev linux-headers
-RUN pip install pdm
-RUN pdm install
+RUN apk add --no-cache alpine-sdk python3-dev musl-dev linux-headers
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
 FROM python:3.12-alpine AS runner
 WORKDIR /app
-
-RUN apk update && apk add --no-cache ffmpeg aria2
-COPY --from=pybuilder /build/.venv/lib/ /usr/local/lib/
+RUN apk add --no-cache ffmpeg aria2 libstdc++
+COPY --from=pybuilder /build/.venv /app/.venv
 COPY src /app
-WORKDIR /app
-
-CMD ["python" ,"main.py"]
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["python", "main.py"]

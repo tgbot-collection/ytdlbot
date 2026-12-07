@@ -7,7 +7,7 @@ authors = [
 ]
 dependencies = [
     "tgcrypto>=1.2.5",
-    "yt-dlp[default]==2025.3.21",
+    "yt-dlp[default]>=2025.3.21",
     "APScheduler>=3.11.0",
     "ffmpeg-python>=0.2.0",
     "PyMySQL>=1.1.1",
@@ -19,11 +19,10 @@ dependencies = [
     "tqdm>=4.70.1",
     "token-bucket>=0.4.0",
     "python-dotenv>=1.2.4",
-    "black>=26.12.0",
     "sqlalchemy>=2.1.10",
     "psutil>=7.2.2",
     "ffpb>=0.4.1",
-    "kurigram==2.1.38",
+    "kurigram>=2.1.38,<3",
     "cryptography>=51.0.1",
 ]
 requires-python = ">3.11"
@@ -31,5 +30,14 @@ readme = "README.md"
 license = {text = "Apache2.0"}
 
 
-[tool.pdm]
-distribution = false
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["F401", "F403", "F405", "F821", "F841", "E402", "E712"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]

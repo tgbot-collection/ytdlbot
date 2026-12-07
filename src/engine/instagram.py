@@ -57,7 +57,9 @@ class InstagramDownload(BaseDownloader):
             for link in url_results:
                 try:
                     req = requests.get(link, stream=True)
-                    length = int(req.headers.get("content-length", 0) or req.headers.get("x-full-image-content-length", 0))
+                    length = int(
+                        req.headers.get("content-length", 0) or req.headers.get("x-full-image-content-length", 0)
+                    )
                     filename = f"Instagram_{code}-{counter}"
                     save_path = pathlib.Path(self._tempdir.name, filename)
                     chunk_size = 8192
@@ -101,7 +103,7 @@ class InstagramDownload(BaseDownloader):
                                     "downloaded_bytes": downloaded,
                                     "total_bytes": length,
                                     "_speed_str": speed_str,
-                                    "_eta_str": eta_str
+                                    "_eta_str": eta_str,
                                 }
 
                                 self.download_hook(d)

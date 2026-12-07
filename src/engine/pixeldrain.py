@@ -21,8 +21,8 @@ def pixeldrain_download(client, bot_message, url):
             return match.group(1)
 
         parsed = urlparse(url)
-        if parsed.path.startswith('/file/'):
-            return parsed.path.split('/')[-1]
+        if parsed.path.startswith("/file/"):
+            return parsed.path.split("/")[-1]
 
         raise ValueError("Invalid Pixeldrain URL format")
 
@@ -41,8 +41,7 @@ def pixeldrain_download(client, bot_message, url):
             bot_message.edit_text(f"Download failed!❌\n\n`{e}`")
         except Exception as e:
             bot_message.edit_text(
-                f"Download failed!❌\nAn error occurred: {str(e)}\n"
-                "Please check your URL and try again."
+                f"Download failed!❌\nAn error occurred: {str(e)}\nPlease check your URL and try again."
             )
 
     _download(url)

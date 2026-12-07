@@ -87,9 +87,7 @@ def get_caption(url, video_path):
         logging.warning(f"Error shortening URL: {e}")
         url_for_cap = url
 
-    cap = (
-        f"{file_name}\n\n{url_for_cap}\n\nInfo: {meta['width']}x{meta['height']} {file_size}\t" f"{meta['duration']}s\n"
-    )
+    cap = f"{file_name}\n\n{url_for_cap}\n\nInfo: {meta['width']}x{meta['height']} {file_size}\t{meta['duration']}s\n"
     return cap
 
 
