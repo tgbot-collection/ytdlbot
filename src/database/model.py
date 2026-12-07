@@ -20,7 +20,7 @@ from sqlalchemy.dialects.mysql import JSON
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, sessionmaker
 
-from config import ENABLE_VIP, FREE_DOWNLOAD
+from config import DB_DSN, ENABLE_VIP, FREE_DOWNLOAD
 
 
 class PaymentStatus:
@@ -80,7 +80,7 @@ class Payment(Base):
 
 def create_session():
     engine = create_engine(
-        os.getenv("DB_DSN"),
+        DB_DSN,
         pool_size=50,
         max_overflow=100,
         pool_timeout=30,

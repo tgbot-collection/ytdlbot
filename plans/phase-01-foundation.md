@@ -15,7 +15,7 @@
 ## 阶段进度
 
 - [x] 01 依赖与工具链
-- [ ] 02 dotenv 配置
+- [x] 02 dotenv 配置
 - [ ] 03 修复已知缺陷
 - [ ] 04 安全与资源限制
 
@@ -26,3 +26,7 @@
 ### 01 验收记录
 
 - Python 3.12：`uv sync --locked`、`ruff check`、`ruff format --check` 和 SQLite 文件配置下导入 `main` / `engine` 通过。Kurigram 2.2.28、yt-dlp 2026.12.6；容器构建未运行。Ruff 暂时忽略既存未使用及未定义名称等规则，避免扩大修复范围；后续应逐步清理。Python 3.14 的旧锁版本 Kurigram 导入失败，生产镜像使用 3.12。
+
+### 02 验收记录
+
+- 空环境导入入口提示缺少 APP_ID、APP_HASH、BOT_TOKEN、OWNER、DB_DSN；临时 `.env` 与环境变量覆盖测试通过。启用 VIP 时要求 PROVIDER_TOKEN。`git ls-files` 检查仅有 `.env.example`；Compose 已有 env_file。Docker 构建和真实凭据未验证。

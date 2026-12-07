@@ -35,7 +35,11 @@ from config import (
     PROVIDER_TOKEN,
     TOKEN_PRICE,
     BotText,
+    validate_config,
 )
+
+validate_config()
+
 from database.model import (
     credit_account,
     get_format_settings,
@@ -178,7 +182,7 @@ def send_invoice(client: Client, callback_query: types.CallbackQuery):
         f"{count}",
         "USD",
         [types.LabeledPrice(label="VIP", amount=price)],
-        provider_token=os.getenv("PROVIDER_TOKEN"),
+        provider_token=PROVIDER_TOKEN,
         protect_content=True,
         start_parameter="no-forward-placeholder",
     )
