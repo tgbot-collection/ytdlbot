@@ -85,23 +85,15 @@ This bot can be deployed on any platform that supports Python.
     - `BOT_TOKEN`: Your telegram bot token
     - `OWNER`: Owner ID (separate by `,`)
     - `AUTHORIZED_USER`: List of authorized users ids, (separate by `,`)
-    - `DB_DSN`: Your database URL (mysql+pymysql://user:pass@mysql/dbname) or SQLite (sqlite:///db.sqlite)
+    - `DB_DSN`: SQLite database URL (default: sqlite:///ytdlbot.sqlite)
     - `REDIS_HOST`: Redis host
 
     **- Optional Fields**
     - `ENABLE_FFMPEG`: Enable FFMPEG for video processing (True/False)
     - `AUDIO_FORMAT`: Desired audio format (e.g.:- mp3, wav)
-    - `ENABLE_ARIA2`: Enable Aria2 for downloads (True/False)
-    - `RCLONE_PATH`: Path to Rclone executable
-    - `ENABLE_VIP`: Enable VIP features (True/False)
-    - `PROVIDER_TOKEN`: Payment provider token from Stripe
-    - `FREE_DOWNLOAD`: Free downloads allowed per user
     - `RATE_LIMIT`: Rate limit for requests
-    - `TMPFILE_PATH`: Path for temporary/download files (ensure the directory exists and is writable)
     - `TG_NORMAL_MAX_SIZE`: Maximum size for Telegram uploads in MB
     - `CAPTION_URL_LENGTH_LIMIT`: Maximum URL length in captions
-    - `POTOKEN`: Your PO Token.  [PO-Token-Guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide)
-    - `BROWSERS`: Browser to handle 'cookies from browser', i.e. firefox
   </details>
 
 4. Activate virtual environment that created by PDM: `source .venv/bin/activate`
@@ -129,7 +121,6 @@ settings - Set your preference
 unsub - Unsubscribe from YouTube Channel
 ping - Ping the Bot
 stats - Server and bot stats
-buy - Buy quota.
 ```
 
 # Test data
@@ -201,20 +192,18 @@ Apache License 2.0
 
 ### Distributed roles
 
-Copy `.env.example` to `.env`, set Telegram credentials and matching database/Redis
+Copy `.env.example` to `.env`, set Telegram credentials and matching Redis
 passwords, then run `docker compose up --build -d`. Scale downloads with
 `docker compose up -d --scale worker=2`. Both roles use the same image and `role.py`;
-Bot only publishes JSON, Worker downloads and uploads directly. Redis failure is
-reported to the user; submissions are not silently stored in fakeredis.
+Bot publishes JSON, Worker downloads and uploads directly. Redis failure is
+reported to the user. Bot settings persist in SQLite at `./data/ytdlbot.sqlite`.
+Worker receives quality/format in each task; it does not need access to Bot's
+SQLite file. Existing MySQL data is left untouched; it is not automatically migrated.
 
 On a remote host, use `docker compose -f compose.worker.yml up -d` with its own
-`.env`. Set `DB_DSN`, `CELERY_BROKER_URL` and `CACHE_REDIS_URL` to the shared,
-authenticated services over a VPN/private protected network or TLS (`rediss://`
-and database TLS options). Do not publish database/Redis ports to the Internet.
-Existing database volumes are retained; creating the application database/user
-via Compose only applies to a fresh volume. Provision that user on existing
-installations without deleting data. `REDIS_HOST` remains a cache-only legacy
-fallback; distributed deployments should use both URL settings explicitly.
+`.env`. Set `CELERY_BROKER_URL` and `CACHE_REDIS_URL` to the shared authenticated
+Redis over VPN/private protected network or TLS (`rediss://`). Do not publish
+Redis to the Internet. Do not share SQLite files over network filesystems.
 
 Each Worker uses Celery solo with one in-memory Kurigram session and one event
 loop. No session files are shared. Peer lookup happens before download; group
@@ -224,6 +213,5 @@ for your largest uploads. In-memory sessions log in again on restart.
 
 Tasks are acknowledged before execution and uploads have no automatic retry.
 A crash can lose a task; a Telegram upload timeout can leave delivery uncertain.
-Check the chat before resubmitting. Durable status/idempotency and quota
-transactions belong to Phase 3. Phase 1 task 04 isolation and resource limits
+Check the chat before resubmitting. Durable status/idempotency belong to Phase 3. Phase 1 task 04 isolation and resource limits
 remain unaccepted; these files do not establish download egress isolation.

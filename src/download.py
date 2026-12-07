@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 import filetype
 import yt_dlp
-from config import AUDIO_FORMAT, TG_NORMAL_MAX_SIZE, TMPFILE_PATH
+from config import AUDIO_FORMAT, TG_NORMAL_MAX_SIZE
 from engine.security import public_get
 from utils import is_youtube
 
@@ -47,7 +47,7 @@ def match_filter(info_dict):
 class DownloadEngine:
     def __init__(self, task, progress=None):
         self._url, self._quality, self._format = task.url, task.quality, task.format
-        self._tempdir = tempfile.TemporaryDirectory(prefix="ytdl-", dir=TMPFILE_PATH or None)
+        self._tempdir = tempfile.TemporaryDirectory(prefix="ytdl-")
         self.download_hook = progress or (lambda event: None)
 
     def close(self):
@@ -137,18 +137,8 @@ class DownloadEngine:
         }
         # setup cookies for youtube only
         if is_youtube(self._url):
-            # use cookies from browser firstly
-            if browsers := os.getenv("BROWSERS"):
-                ydl_opts["cookiesfrombrowser"] = browsers.split(",")
             if os.path.isfile("youtube-cookies.txt") and os.path.getsize("youtube-cookies.txt") > 100:
                 ydl_opts["cookiefile"] = "youtube-cookies.txt"
-            # try add extract_args if present
-            if potoken := os.getenv("POTOKEN"):
-                ydl_opts["extractor_args"] = {"youtube": ["player-client=web,default", f"po_token=web+{potoken}"]}
-                # for new version? https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide
-                # ydl_opts["extractor_args"] = {
-                #     "youtube": [f"po_token=web.player+{potoken}", f"po_token=web.gvs+{potoken}"]
-                # }
 
         if self._url.startswith("https://drive.google.com"):
             # Always use the `source` format for Google Drive URLs.

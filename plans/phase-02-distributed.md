@@ -55,3 +55,8 @@
 - 同镜像 `role.py` 支持 bot/worker；单机 Compose 含两个角色、认证 Redis/MySQL，未映射服务端口，保留已有数据目录；远程 Compose 仅启动 Worker。README 记录 VPN/private/TLS、旧数据库用户迁移及停止宽限期要求。
 - `docker build -t ytdlbot-phase2-check .` 通过；`docker compose --env-file .env.example config --quiet` 和 `docker compose -f compose.worker.yml --env-file .env.example config --quiet` 通过；该镜像的两个独立容器已通过真实 Telegram Session 上传测试。
 - 未对已有数据库启动完整 Compose（避免将验收写入用户数据），未提供远程受保护网络端点，未完成单机全服务及远程 Worker 启动验收，08 保持未验收。当前阶段只完成 05–07，不能标记 Phase 2 完成。
+
+### 后续范围调整：SQLite 与功能精简
+
+- 用户要求改用 SQLite 并移除支付/额度、aria2/rclone、M3U8 开关、临时目录、浏览器 cookie 和 PO Token 配置。Compose 移除 MySQL 服务，Bot 持久化 SQLite，远程 Worker 使用任务内的用户设置。旧数据库未迁移或删除，历史支付/额度表列保留。此变更覆盖前文 MySQL/额度相关部署说明，08 仍待完整部署验收。
+- 13 项测试（含 SQLite 跨进程持久化）、Ruff、锁文件同步及两份 Compose 解析通过；未重新构建镜像或启动完整部署。

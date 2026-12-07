@@ -60,10 +60,6 @@ class Regressions(unittest.TestCase):
         )
         direct.return_value.start.assert_called_once()
 
-    def test_m3u8_disabled(self):
-        with patch("main.M3U8_SUPPORT", False), patch("main.validate_url"), self.assertRaises(ValueError):
-            check_link("https://example.org/test.m3u8")
-
     def test_album_is_not_cached_as_single_item(self):
         obj = object.__new__(DirectDownload)
         obj._tempdir = tempfile.TemporaryDirectory()
@@ -83,7 +79,7 @@ class Regressions(unittest.TestCase):
         obj._tempdir = tempfile.TemporaryDirectory()
         path = obj._tempdir.name
         obj._from_user = 1
-        with patch("engine.base.check_quota", side_effect=RuntimeError("fail")), self.assertRaises(RuntimeError):
+        with patch.object(obj, "_get_video_cache", side_effect=RuntimeError("fail")), self.assertRaises(RuntimeError):
             obj.start()
         self.assertFalse(Path(path).exists())
 

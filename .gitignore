@@ -185,3 +185,7 @@ reinforcement/*
 !.env.example
 *.session*
 *youtube-cookies*.txt
+
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

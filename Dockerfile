@@ -7,7 +7,7 @@ RUN uv sync --locked --no-dev --no-install-project
 
 FROM python:3.12-alpine AS runner
 WORKDIR /app
-RUN apk add --no-cache ffmpeg aria2 libstdc++
+RUN apk add --no-cache ffmpeg libstdc++
 COPY --from=pybuilder /build/.venv /app/.venv
 COPY src /app
 ENV PATH="/app/.venv/bin:$PATH"

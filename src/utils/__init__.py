@@ -69,7 +69,7 @@ def current_time(ts=None):
 
 def clean_tempfile():
     patterns = ["ytdl*", "spdl*", "leech*", "direct*"]
-    temp_path = pathlib.Path(TMPFILE_PATH or tempfile.gettempdir())
+    temp_path = pathlib.Path(tempfile.gettempdir())
 
     for pattern in patterns:
         for item in temp_path.glob(pattern):

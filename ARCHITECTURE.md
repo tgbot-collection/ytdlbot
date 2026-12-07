@@ -14,7 +14,7 @@ flowchart TD
     F[Flower 可选] --> R
 ```
 
-Bot 负责接收、授权、缓存查询、任务提交。Worker 独立 MTProto Session，负责下载、处理和直接上传；媒体不经 Bot 节点中转。Redis 用于队列及缓存；数据库负责持久任务状态和额度。远程节点共享必要的 Redis/数据库服务，使用认证与受保护网络。
+Bot 负责接收、授权、缓存查询、任务提交。Worker 独立 MTProto Session，负责下载、处理和直接上传；媒体不经 Bot 节点中转。Redis 用于队列及缓存；SQLite 负责 Bot 用户设置；任务持久状态尚待 Phase 3。远程节点共享 Redis，Worker 从任务载荷获得用户设置，不共享 SQLite 文件，使用认证与受保护网络。
 
 任务载荷使用 JSON，包含任务 ID、目标 chat/message ID、URL、格式及必要选项；不传 Client/Message 对象或明文凭证。任务状态建议 queued/running/uploading/succeeded/failed/uncertain；具体字段在实现时确认。
 
@@ -25,3 +25,7 @@ Celery pool、事件循环、Session 生命周期和 peer 解析由任务 07 决
 ## 下载出口隔离要求（Phase 1 待验收）
 
 URL 和重定向的应用层校验不能约束 DNS 重绑定、yt-dlp/FFmpeg 的子请求或其他下载器的连接。部署时必须在下载进程实际连接的网络出口强制阻止 loopback、私网、链路本地及云 metadata（IPv4 和 IPv6），并阻止经过代理或 DNS 重绑定绕过；同时只允许 Bot 所需的受控数据库、Redis 和 Telegram 连接。当前 Compose 将 Bot、下载器、数据库和 Redis 混在一起，尚未提供可验证的进程级出口隔离，不能视为已满足此要求。下载临时目录还需要实际的文件系统配额和作业总时限；请求超时和进度回调不提供这些保证。部署前应完成并测试这些约束。
+
+## 功能精简（2026-12-07）
+
+按用户要求改用 SQLite，移除支付、额度、aria2/rclone 以及 M3U8、临时目录、浏览器 cookie、PO Token 配置开关。M3U8 由通用下载器处理；临时文件使用系统目录。旧支付/额度表列仅保留历史数据，不再参与业务。此变更不代表 Phase 1 的 04 或 Phase 2 的 08 完成验收。

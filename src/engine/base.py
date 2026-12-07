@@ -23,12 +23,8 @@ from tqdm import tqdm
 from config import TG_NORMAL_MAX_SIZE, Types
 from database import Redis
 from database.model import (
-    check_quota,
     get_format_settings,
-    get_free_quota,
-    get_paid_quota,
     get_quality_settings,
-    use_quota,
 )
 from engine.helper import debounce, sizeof_fmt
 
@@ -65,21 +61,14 @@ class BaseDownloader(ABC):
         self._tempdir = tempfile.TemporaryDirectory(prefix="ytdl-")
         self._bot_msg: Types.Message = bot_msg
         self._redis = Redis()
-        self._quality = get_quality_settings(self._chat_id)
-        self._format = get_format_settings(self._chat_id)
         if task := getattr(bot_msg, "task", None):
             self._quality, self._format = task.quality, task.format
+        else:
+            self._quality = get_quality_settings(self._chat_id)
+            self._format = get_format_settings(self._chat_id)
 
     def __del__(self):
         self._tempdir.cleanup()
-
-    def _record_usage(self):
-        free, paid = get_free_quota(self._from_user), get_paid_quota(self._from_user)
-        logging.info("User %s has %s free and %s paid quota", self._from_user, free, paid)
-        if free + paid < 0:
-            raise Exception("Usage limit exceeded")
-
-        use_quota(self._from_user)
 
     @staticmethod
     def __remove_bash_color(text):
@@ -285,7 +274,6 @@ class BaseDownloader(ABC):
     @final
     def start(self):
         try:
-            check_quota(self._from_user)
             if cache := self._get_video_cache():
                 meta, file_id = json.loads(cache["meta"]), json.loads(cache["file_id"])
                 if len(file_id) == 1 and file_id[0]:
@@ -295,7 +283,6 @@ class BaseDownloader(ABC):
                     self._start()
             else:
                 self._start()
-            self._record_usage()
         finally:
             self._tempdir.cleanup()
 

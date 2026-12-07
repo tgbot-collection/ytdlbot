@@ -10,32 +10,18 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-  mysql:
-    image: ubuntu/mysql:8.0-22.04_beta
-    restart: unless-stopped
-    volumes:
-      - ./db_data:/var/lib/mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ytdlbot
-      MYSQL_USER: ytdlbot
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
-    healthcheck:
-      test: [CMD-SHELL, 'MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysqladmin ping -h localhost']
-      interval: 10s
-      timeout: 5s
-      retries: 3
   ytdl:
     image: bennythink/ytdlbot
     build: .
     env_file: [.env]
     environment:
       ROLE: bot
+      DB_DSN: sqlite:////data/ytdlbot.sqlite
+    volumes:
+      - ./data:/data
     restart: unless-stopped
     depends_on:
       redis:
-        condition: service_healthy
-      mysql:
         condition: service_healthy
   worker:
     image: bennythink/ytdlbot
@@ -47,6 +33,4 @@ services:
     stop_grace_period: 5m
     depends_on:
       redis:
-        condition: service_healthy
-      mysql:
         condition: service_healthy
