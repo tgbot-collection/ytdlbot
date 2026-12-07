@@ -1,236 +1,63 @@
 # ytdlbot
 
-[![docker image](https://github.com/tgbot-collection/ytdlbot/actions/workflows/builder.yaml/badge.svg)](https://github.com/tgbot-collection/ytdlbot/actions/workflows/builder.yaml)
+Telegram bot for downloading media with yt-dlp and site-specific downloaders. Send a URL in a private chat, or use `/ytdl`, `/direct` or `/spdl` with a URL. `/settings` selects quality and upload format. Availability depends on the upstream site: YouTube in particular can change access requirements or block requests, so successful downloads cannot be guaranteed.
 
-**YouTube Download Bot🚀🎬⬇️**
+## Before deployment
 
-This Telegram bot allows you to download videos from YouTube and [other supported websites](#supported-websites).
+This checkout is **not yet accepted for production**. Download-process egress isolation, a hard disk quota, a complete job time limit and log redaction remain unverified; the current Compose network does not isolate downloads from private services. Single-host and remote deployments, real Telegram delivery, and remote Redis durability are also not yet accepted. See [architecture](ARCHITECTURE.md) and [deployment progress](plans/phase-04-deployment.md). Do not expose Redis publicly.
 
-# Usage
+## Configuration
 
-* EU🇪🇺: [https://t.me/benny_2ytdlbot](https://t.me/benny_2ytdlbot)
-* Singapore🇸🇬:[https://t.me/benny_ytdlbot](https://t.me/benny_ytdlbot)
+Copy `.env.example` to `.env` and provide `APP_ID`, `APP_HASH`, `BOT_TOKEN`, and comma-separated numeric `OWNER` IDs. `AUTHORIZED_USER` optionally restricts download handlers to a comma-separated list of IDs; other commands and settings callbacks are not covered by that check. Keep `.env` and all credentials private. The current working directory's `.env` is loaded without overriding existing process environment variables; Compose also uses `.env` for interpolation. System environment values take precedence. See `.env.example` for the remaining settings.
 
-* Join Telegram Channel https://t.me/ytdlbot0 for updates.
+For Compose, generate a Redis password and set `REDIS_PASSWORD` and the password in all three Redis URLs to the same value; URL-encode special characters in URLs. Defaults use Redis databases 0 for the broker and 1 for cache and task state. Set `AUDIO_FORMAT` explicitly (for example `m4a`). `WORKERS` and `ENABLE_FFMPEG` are retained configuration fields but do not currently control the worker pool or enable FFmpeg. Upload size and caption limits are constants, not environment settings.
 
-Just send a link directly to the bot.
+## Single-host test environment
 
-# Supported websites
+Install Docker and the Compose plugin. From the repository directory, after configuring `.env`:
 
-* YouTube
-* Any websites [supported by yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
-
-  ### Specific link downloader (Use /spdl for these links)
-    * Instagram (Videos, Photos, Reels, IGTV & carousel)
-    * Pixeldrain
-    * KrakenFiles
-
-# Features
-
-1. fast download and upload.
-2. No ads
-3. download & upload progress bar
-4. download quality selection
-5. upload format: file, video, audio
-6. cache mechanism - download once for the same video.
-7. Supports multiple download engines (yt-dlp, aria2, requests).
-
-> ## Limitations
-> Due to limitations on servers and bandwidth, there are some restrictions on this free service.
-> * Each user is limited to 1 free downloads every day.
-
-# Screenshots
-
-## Normal download
-
-![](assets/1.jpeg)
-
-## Instagram download
-
-![](assets/instagram.png)
-
-![](assets/2.jpeg)
-
-# How to deploy?
-
-This bot can be deployed on any platform that supports Python.
-
-## Run natively on your machine
-
-> Project use PDM to manage dependencies.
-
-1. <details>
-    <summary>Install PDM</summary>
-
-    You can install using pip: `pip install --user pdm`
-    or for detailed instructions: [Official Docs](https://pdm-project.org/en/latest/#installation)
-  
-   </details>
-
-2. Install modules using PDM: `pdm install`, or the old way use `pip install -r requirements.txt`
-
-3. <details>
-    <summary>Setting up config file</summary>
-
-    ```
-    cp .env.example .env
-    ```
-    
-    Fill the fields in `.env`. For more information, see the comments in the `.env.example` file.
-
-    **- Required Fields**
-    - `WORKERS`: Number of workers (default is 100)
-    - `APP_ID`: Telegram app ID
-    - `APP_HASH`: Telegram app hash
-    - `BOT_TOKEN`: Your telegram bot token
-    - `OWNER`: Owner ID (separate by `,`)
-    - `AUTHORIZED_USER`: List of authorized users ids, (separate by `,`)
-    - `DB_DSN`: SQLite database URL (default: sqlite:///ytdlbot.sqlite)
-    - `REDIS_HOST`: Redis host
-
-    **- Optional Fields**
-    - `ENABLE_FFMPEG`: Enable FFMPEG for video processing (True/False)
-    - `AUDIO_FORMAT`: Desired audio format (e.g.:- mp3, wav)
-    - `RATE_LIMIT`: Rate limit for requests
-    - `TG_NORMAL_MAX_SIZE`: Maximum size for Telegram uploads in MB
-    - `CAPTION_URL_LENGTH_LIMIT`: Maximum URL length in captions
-  </details>
-
-4. Activate virtual environment that created by PDM: `source .venv/bin/activate`
-
-5. Finally run the bot: `python src/main.py`
-
-## Docker
-
-One line command to run the bot
-
-```shell
-docker run --env-file .env bennythink/ytdlbot
+```sh
+docker compose config --quiet
+docker compose up --build -d
+docker compose up -d --scale worker=2
+docker compose ps
 ```
 
-# Command
+These commands start Redis, Bot and two solo Workers; each Worker has its own in-memory Telegram session. Credentials and network access to Telegram are required. The Bot stores settings in `./data/ytdlbot.sqlite`; Redis data is in the Compose volume. The Worker gets user settings in each task and does not use the Bot SQLite file. Health checks are limited: they do not prove that broker delivery or Telegram uploads work. To stop without deleting data, run `docker compose down` (do not add `-v`).
 
-```
-start - Let's start
-about - What's this bot?
-help - Help
-spdl - Use to download specific link downloader links
-direct - Download using aria2/requests engines
-ytdl - Download video in group
-settings - Set your preference
-unsub - Unsubscribe from YouTube Channel
-ping - Ping the Bot
-stats - Server and bot stats
+The optional, authenticated and read-only Flower UI runs only on localhost. Set `FLOWER_BASIC_AUTH` to a unique `user:password`, restart all Workers on the current image, then run `docker compose --profile monitoring up -d flower`. Remote control is disabled; queue and active-task inspection are unavailable. Use only on a trusted host.
+
+## Remote Workers
+
+On the Bot host use the single-host setup, and on each remote host use the same image and `compose.worker.yml` with its own `.env`:
+
+```sh
+docker compose -f compose.worker.yml config --quiet
+docker compose -f compose.worker.yml up -d
 ```
 
-# Test data
+Point `CELERY_BROKER_URL`, `CACHE_REDIS_URL`, and `TASK_REDIS_URL` on all hosts to the same authenticated Redis databases, using a protected VPN/private network or TLS (`rediss://`). Set matching producer routes and `WORKER_QUEUES`. The local Compose Redis has no published port; remote access requires a separately protected Redis endpoint. Remote Redis must provide durable persistence and no eviction equivalent to the local AOF configuration. Never share the SQLite file over a network filesystem.
 
-<details><summary>Tap to expand</summary>
+## Upgrade and rollback
 
-## Test video
+1. Stop submissions and allow active tasks to finish. Check the target chat and shared task state before handling incomplete work; upload results may be uncertain. Back up the existing database, Redis persistent data and configuration securely using database-consistent backups while their writers are stopped. Record the existing image digest or commit.
+2. Existing MySQL data is left untouched and is **not automatically migrated** to SQLite. There is no supplied MySQL-to-SQLite migration tool: preserve the old database and plan a separately verified migration if its settings must be retained. A fresh SQLite database starts with default settings. Existing compatible SQLite tables and legacy payment/quota data are retained; startup creates missing tables but does not perform schema migrations.
+3. Update the checkout/image and configuration, then start the test environment above and verify settings and delivery with local media or an authorized test resource. Do not use YouTube success as the acceptance criterion. Do not delete the old database or backups.
+4. If rollback is needed, stop all roles, restore the matching previous image and consistent data backups, and start the prior deployment using its own configuration. Restoring Redis to an earlier point can lose task claims and cause duplicate delivery; reconcile all affected tasks and chats before processing resumes. Verify compatibility before using a newer SQLite database with an older version; restoring its matching backup is safer.
 
-https://www.youtube.com/watch?v=V3RtA-1b_2E
+Task state is shared in Redis. Query it with `docker compose exec worker python -m task_state TASK_ID`. A stale running/uploading task may be displayed as uncertain; this does not modify it. Check the Worker and destination chat before any manual retry. The watchdog stops the Worker process but may leave downloader subprocesses alive.
 
-## Test Playlist
+## Local checks
 
-https://www.youtube.com/playlist?list=PL1Hdq7xjQCJxQnGc05gS4wzHWccvEJy0w
+With Python 3.12, uv, FFmpeg and Redis available:
 
-## Test twitter
-
-https://twitter.com/nitori_sayaka/status/1526199729864200192
-https://twitter.com/BennyThinks/status/1475836588542341124
-
-## Test instagram
-
-* single image: https://www.instagram.com/p/CXpxSyOrWCA/
-* single video: https://www.instagram.com/p/Cah_7gnDVUW/
-* reels: https://www.instagram.com/p/C0ozGsjtY0W/
-* image carousel: https://www.instagram.com/p/C0ozPQ5o536/
-* video and image carousel: https://www.instagram.com/p/C0ozhsVo-m8/
-
-## Test Pixeldrain
-
-https://pixeldrain.com/u/765ijw9i
-
-## Test KrakenFiles
-
-https://krakenfiles.com/view/oqmSTF0T5t/file.html
-
-</details>
-
-# Donation
-
-Found this bot useful? You can donate to support the development of this bot.
-
-## Donation Platforms
-
-* [Buy me a coffee](https://www.buymeacoffee.com/bennythink)
-* [GitHub Sponsor](https://github.com/sponsors/BennyThink)
-
-## Stripe
-
-You can choose to donate via Stripe.
-
-| USD(Card, Apple Pay and Google Pay)              | CNY(Card, Apple Pay, Google Pay and Alipay)      |
-|--------------------------------------------------|--------------------------------------------------|
-| [USD](https://buy.stripe.com/cN203sdZB98RevC3cd) | [CNY](https://buy.stripe.com/dR67vU4p13Ox73a6oq) |
-| ![](assets/USD.png)                              | ![](assets/CNY.png)                              |
-
-## Cryptocurrency
-
-TRX or USDT(TRC20)
-
-![](assets/tron.png)
-
-```
-TF9peZjC2FYjU4xNMPg3uP4caYLJxtXeJS
+```sh
+UV_CACHE_DIR=/tmp/ytdl-uv uv sync --locked
+UV_CACHE_DIR=/tmp/ytdl-uv PYTHONPATH=src uv run --locked python -m unittest discover -s tests
 ```
 
-# License
+Tests use mocks or local resources; passing them does not establish a real Telegram deployment. See [Phase 5](plans/phase-05-release.md) for release acceptance and outstanding checks.
 
-Apache License 2.0
+## License
 
-### Distributed roles
-
-Copy `.env.example` to `.env`, set Telegram credentials and matching Redis
-passwords, then run `docker compose up --build -d`. Scale downloads with
-`docker compose up -d --scale worker=2`. Both roles use the same image and `role.py`;
-Bot publishes JSON, Worker downloads and uploads directly. Redis failure is
-reported to the user. Bot settings persist in SQLite at `./data/ytdlbot.sqlite`.
-Worker receives quality/format in each task; it does not need access to Bot's
-SQLite file. Existing MySQL data is left untouched; it is not automatically migrated.
-
-On a remote host, use `docker compose -f compose.worker.yml up -d` with its own
-`.env`. Set `CELERY_BROKER_URL` and `CACHE_REDIS_URL` to the shared authenticated
-Redis over VPN/private protected network or TLS (`rediss://`). Do not publish
-Redis to the Internet. Do not share SQLite files over network filesystems.
-
-Each Worker uses Celery solo with one in-memory Kurigram session and one event
-loop. No session files are shared. Peer lookup happens before download; group
-access requires the bot to remain a member. Stop sends Celery a warm shutdown;
-the client and loop close after work finishes. Configure the stop grace period
-for your largest uploads. In-memory sessions log in again on restart.
-
-Tasks use late acknowledgement and uploads have no automatic retry. A crash or
-Telegram upload timeout can leave delivery uncertain; check shared task status
-and the chat before resubmitting. Phase 1 task 04 isolation and resource limits
-remain unaccepted; these files do not establish download egress isolation.
-
-Image CI builds both `linux/amd64` and `linux/arm64`. A push to `master`
-publishes Docker Hub and GHCR tags `latest` and the full commit SHA; pull requests and manual
-runs build without publishing. Version tags do not trigger image publication.
-
-Compose health checks use a local role marker, the role's Telegram connection
-flag, and bounded Redis pings. Worker checks require its own queue heartbeat and
-initial Celery ready signal. These checks do not prove that the broker is
-actively delivering messages or that Telegram can complete an upload. A busy
-solo worker is not pinged through Celery, so health checks do not interrupt it.
-
-The optional Flower profile requires `FLOWER_BASIC_AUTH=user:password` in `.env`:
-`docker compose --profile monitoring up -d flower`. It listens only on
-`127.0.0.1:5555` and is read-only. Restart all workers on the updated image
-before enabling it; older workers and messages can expose task arguments.
-Task events hide argument representations and failure messages. Celery remote
-control is disabled to prevent Flower's worker inspection endpoints exposing
-raw task payloads, so queue/active-task inspection is unavailable. Flower does
-not replace the Redis task-state record and must run on a trusted host.
+Apache License 2.0; see [LICENSE](LICENSE).

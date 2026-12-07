@@ -15,6 +15,10 @@
 - [ ] 16 文档与迁移
 - [ ] 17 最终审查与发布
 
+## 执行记录
+
+- 16：已按当前源码更新 README 和 `.env.example`，说明单机、远程、升级回滚和上游限制；`docker compose --env-file .env.example config --quiet` 及远程配置检查通过，`UV_CACHE_DIR=/tmp/ytdl-uv PYTHONPATH=src uv run --locked python -m unittest discover -s tests` 29 项通过。尚未按文档实际启动 Telegram 角色，也没有 MySQL 到 SQLite 的自动迁移工具或可复现迁移验收，故未勾选。
+
 ## 阶段验收
 
 逐项执行表中验收，记录命令、结果及未验证项。仅在全部必要验收通过后标记阶段完成；缺少凭据或环境时标记阻塞，不伪造通过。更新本文件及根 PLAN.md，汇报提交、风险和遗留问题。完成本阶段后停止，不自动进入下一阶段。
