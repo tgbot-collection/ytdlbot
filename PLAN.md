@@ -10,7 +10,7 @@
 
 | Phase | 详细计划 | 推荐主模型 | 任务 | 状态 |
 |---|---|---|---|---|
-| 1 | [基础整理](plans/phase-01-foundation.md) | Terra Medium | 01–04 | 未开始 |
+| 1 | [基础整理](plans/phase-01-foundation.md) | Terra Medium | 01–04 | 进行中（04 未验收） |
 | 2 | [恢复分布式架构](plans/phase-02-distributed.md) | Sol（建议 Medium 或 High） | 05–08 | 未开始 |
 | 3 | [调度与可靠性](plans/phase-03-reliability.md) | Sol（建议 Medium） | 09–12 | 未开始 |
 | 4 | [构建与部署](plans/phase-04-deployment.md) | Terra Medium | 13–15 | 未开始 |

@@ -24,7 +24,7 @@ class Regressions(unittest.TestCase):
             response = Mock(headers={})
             response.iter_content.return_value = [b"data"]
             with (
-                patch("engine.direct.requests.get", return_value=response),
+                patch("engine.direct.public_get", return_value=response),
                 patch("engine.direct.filetype.guess_extension", return_value="mp4"),
             ):
                 path = obj._requests_download()[0]
@@ -51,14 +51,17 @@ class Regressions(unittest.TestCase):
         session.post.return_value.json.return_value = {"url": "https://example.org/file"}
         with (
             patch("engine.krakenfiles.requests.Session", return_value=session),
+            patch("engine.krakenfiles.validate_url"),
             patch("engine.krakenfiles.DirectDownload") as direct,
         ):
             krakenfiles_download(Mock(), Mock(), "https://krakenfiles.com/test")
-        session.post.assert_called_once_with("https://krakenfiles.com/submit", data={"token": "abc"})
+        session.post.assert_called_once_with(
+            "https://krakenfiles.com/submit", data={"token": "abc"}, timeout=(10, 30), allow_redirects=False
+        )
         direct.return_value.start.assert_called_once()
 
     def test_m3u8_disabled(self):
-        with patch("main.M3U8_SUPPORT", False), self.assertRaises(ValueError):
+        with patch("main.M3U8_SUPPORT", False), patch("main.validate_url"), self.assertRaises(ValueError):
             check_link("https://example.org/test.m3u8")
 
     def test_album_is_not_cached_as_single_item(self):
@@ -87,3 +90,48 @@ class Regressions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecurityChecks(unittest.TestCase):
+    def test_private_and_redirect_rejected(self):
+        from engine.security import public_get, validate_url
+
+        for url in ("http://127.0.0.1/", "http://169.254.169.254/", "file:///etc/passwd"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                validate_url(url)
+        response = Mock(is_redirect=True, headers={"Location": "http://127.0.0.1/"})
+        with (
+            patch("engine.security.validate_url", wraps=validate_url) as check,
+            patch("engine.security.requests.get", return_value=response),
+        ):
+            with patch(
+                "engine.security.socket.getaddrinfo",
+                side_effect=[[(2, 1, 6, "", ("8.8.8.8", 80))], [(2, 1, 6, "", ("127.0.0.1", 80))]],
+            ):
+                with self.assertRaises(ValueError):
+                    public_get("http://example.org/")
+            self.assertEqual(check.call_count, 2)
+
+    def test_stream_size_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            obj = object.__new__(DirectDownload)
+            obj._tempdir = SimpleNamespace(name=temp, cleanup=lambda: None)
+            obj._url = "https://example.org/file"
+            response = Mock()
+            response.iter_content.return_value = [b"too large"]
+            with patch("engine.direct.public_get", return_value=response), patch("engine.direct.TG_NORMAL_MAX_SIZE", 3):
+                with self.assertRaises(ValueError):
+                    obj._requests_download()
+
+    def test_unauthorized(self):
+        from main import private_use
+        from pyrogram import enums
+
+        message = Mock()
+        message.chat.type = enums.ChatType.PRIVATE
+        message.from_user.id = 2
+        with patch("main.AUTHORIZED_USER", "1"):
+            handler = Mock()
+            private_use(handler)(Mock(), message)
+        handler.assert_not_called()
+        message.reply_text.assert_called_once()

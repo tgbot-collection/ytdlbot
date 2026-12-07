@@ -94,6 +94,8 @@ class YoutubeDownload(BaseDownloader):
             "outtmpl": output,
             "restrictfilenames": False,
             "quiet": True,
+            "socket_timeout": 30,
+            "max_filesize": 2000 * 1024 * 1024,
             "match_filter": match_filter,
         }
         # setup cookies for youtube only

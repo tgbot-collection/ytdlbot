@@ -15,8 +15,9 @@ from uuid import uuid4
 import filetype
 import requests
 
-from config import ENABLE_ARIA2, TMPFILE_PATH
+from config import ENABLE_ARIA2, TMPFILE_PATH, TG_NORMAL_MAX_SIZE
 from engine.base import BaseDownloader
+from engine.security import public_get
 
 
 class DirectDownload(BaseDownloader):
@@ -38,13 +39,15 @@ class DirectDownload(BaseDownloader):
             return name
 
     def _requests_download(self):
-        logging.info("Requests download with url %s", self._url)
-        response = requests.get(self._url, stream=True)
+
+        response = public_get(self._url, stream=True)
         response.raise_for_status()
         file = Path(self._tempdir.name).joinpath(uuid4().hex)
         with open(file, "wb") as f:
             for chunk in response.iter_content(chunk_size=8192):
                 f.write(chunk)
+                if f.tell() > TG_NORMAL_MAX_SIZE:
+                    raise ValueError("Download exceeds size limit")
         ext = filetype.guess_extension(file)
         if ext is not None:
             new_name = file.with_suffix(f".{ext}")
@@ -179,7 +182,7 @@ class DirectDownload(BaseDownloader):
 
     def _download(self, formats=None) -> list:
         if ENABLE_ARIA2:
-            return self._aria2_download()
+            raise ValueError("aria2 is unavailable until network isolation is configured")
         return self._requests_download()
 
     def _start(self):

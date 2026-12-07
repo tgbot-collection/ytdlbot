@@ -9,6 +9,7 @@ import requests
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 from engine.direct import DirectDownload
+from engine.security import validate_url
 
 
 def krakenfiles_download(client, bot_message, url: str):
@@ -16,7 +17,8 @@ def krakenfiles_download(client, bot_message, url: str):
 
     def _extract_form_data(url: str) -> list[tuple[str, str]]:
         try:
-            resp = session.get(url)
+            validate_url(url)
+            resp = session.get(url, timeout=(10, 30), allow_redirects=False)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "html.parser")
 
@@ -34,7 +36,8 @@ def krakenfiles_download(client, bot_message, url: str):
     def _get_download_url(form_data: list[tuple[str, str]]) -> str:
         for post_url, data in form_data:
             try:
-                response = session.post(post_url, data=data)
+                validate_url(post_url)
+                response = session.post(post_url, data=data, timeout=(10, 30), allow_redirects=False)
                 response.raise_for_status()
 
                 json_data = response.json()

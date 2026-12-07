@@ -34,3 +34,8 @@
 ### 03 验收记录
 
 - `PYTHONPATH=src python -m unittest discover -s tests`：6 项通过，覆盖格式回退、重命名、Kraken 表单、M3U8、相册不错误缓存和异常清理。Instagram 入口改用 yt-dlp，移除对未部署服务的运行时依赖；相册暂不缓存。过时远程升级命令改为 Compose；真实 Instagram、Telegram 和远端部署未验证。
+
+### 04 进行中：尚未验收
+
+- 已统一四个入口授权；初始 URL 和直接下载重定向检查公共地址，限制直接流大小及 yt-dlp 文件大小、设置 socket 超时；暂停 aria2 路径。`PYTHONPATH=src python -m unittest discover -s tests`：9 项通过，含私网、重定向、未授权和流超限。
+- 未完成：当前同一 Bot 进程既连接 Redis/数据库又运行下载器，Compose 尚无可验证的进程级网络出口隔离；DNS 重绑定、yt-dlp/FFmpeg 子请求仍可绕过应用检查。缺少硬磁盘配额和任务总时限，日志全面脱敏未验收。详见 ARCHITECTURE.md；不得将本项或 Phase 1 标记完成。

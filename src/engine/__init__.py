@@ -25,14 +25,14 @@ def direct_entrance(client, bot_message, url):
 def special_download_entrance(client, bot_message, url):
     """Specific link downloader"""
     domain = urlparse(url).hostname
-    if "youtube.com" in domain or "youtu.be" in domain:
+    if domain in {"youtube.com", "www.youtube.com", "youtu.be"}:
         raise ValueError("ERROR: For Youtube links, just send the link.")
-    elif "www.instagram.com" in domain:
+    elif domain in {"instagram.com", "www.instagram.com"}:
         dl = YoutubeDownload(client, bot_message, url)
         dl.start()
-    elif "pixeldrain.com" in domain:
+    elif domain in {"pixeldrain.com", "www.pixeldrain.com"}:
         return pixeldrain_download(client, bot_message, url)
-    elif "krakenfiles.com" in domain:
+    elif domain in {"krakenfiles.com", "www.krakenfiles.com"}:
         return krakenfiles_download(client, bot_message, url)
     else:
-        raise ValueError(f"Invalid URL: No specific link function found for {url}")
+        raise ValueError("No specific link function found for this host")

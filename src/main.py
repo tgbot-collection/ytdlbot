@@ -7,6 +7,7 @@
 
 __author__ = "Benny <benny.think@gmail.com>"
 
+import functools
 import logging
 import os
 import re
@@ -51,6 +52,7 @@ from database.model import (
     set_user_settings,
 )
 from engine import direct_entrance, youtube_entrance, special_download_entrance
+from engine.security import validate_url
 from utils import extract_url_and_name, sizeof_fmt, timeof_fmt
 
 logging.info("Authorized users are %s", AUTHORIZED_USER)
@@ -73,12 +75,15 @@ app = create_app("main")
 
 
 def private_use(func):
+    @functools.wraps(func)
     def wrapper(client: Client, message: types.Message):
         chat_id = getattr(message.from_user, "id", None)
 
         # message type check
-        if message.chat.type != enums.ChatType.PRIVATE and not getattr(message, "text", "").lower().startswith("/ytdl"):
-            logging.debug("%s, it's annoying me...🙄️ ", message.text)
+        if message.chat.type != enums.ChatType.PRIVATE and not getattr(message, "text", "").lower().startswith(
+            ("/ytdl", "/direct", "/spdl")
+        ):
+            logging.debug("Ignoring group message")
             return
 
         # authorized users check
@@ -87,8 +92,8 @@ def private_use(func):
         else:
             users = []
 
-        if users and chat_id and chat_id not in users:
-            message.reply_text("BotText.private", quote=True)
+        if users and chat_id not in users:
+            message.reply_text("You are not authorized to use this bot.", quote=True)
             return
 
         return func(client, message)
@@ -284,54 +289,72 @@ def settings_handler(client: Client, message: types.Message):
 
 
 @app.on_message(filters.command(["direct"]))
+@private_use
 def direct_download(client: Client, message: types.Message):
     chat_id = message.chat.id
     init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     message_text = message.text
     url, new_name = extract_url_and_name(message_text)
-    logging.info("Direct download using aria2/requests start %s", url)
+
     if url is None or not re.findall(r"^https?://", url.lower()):
         message.reply_text("Send me a correct LINK.", quote=True)
+        return
+    try:
+        check_link(url)
+    except ValueError as exc:
+        message.reply_text(str(exc), quote=True)
         return
     bot_msg = message.reply_text("Direct download request received.", quote=True)
     direct_entrance(client, bot_msg, url)
 
 
 @app.on_message(filters.command(["spdl"]))
+@private_use
 def spdl_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
     init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     message_text = message.text
     url, new_name = extract_url_and_name(message_text)
-    logging.info("spdl start %s", url)
+
     if url is None or not re.findall(r"^https?://", url.lower()):
         message.reply_text("Something wrong 🤔.\nCheck your URL and send me again.", quote=True)
+        return
+    try:
+        check_link(url)
+    except ValueError as exc:
+        message.reply_text(str(exc), quote=True)
         return
     bot_msg = message.reply_text("SPDL request received.", quote=True)
     special_download_entrance(client, bot_msg, url)
 
 
 @app.on_message(filters.command(["ytdl"]) & filters.group)
+@private_use
 def ytdl_handler(client: Client, message: types.Message):
     # for group only
     init_user(message.from_user.id)
     client.send_chat_action(message.chat.id, enums.ChatAction.TYPING)
     message_text = message.text
     url, new_name = extract_url_and_name(message_text)
-    logging.info("ytdl start %s", url)
+
     if url is None or not re.findall(r"^https?://", url.lower()):
         message.reply_text("Check your URL.", quote=True)
         return
 
+    try:
+        check_link(url)
+    except ValueError as exc:
+        message.reply_text(str(exc), quote=True)
+        return
     bot_msg = message.reply_text("Group download request received.", quote=True)
 
     youtube_entrance(client, bot_msg, url)
 
 
 def check_link(url: str):
-    ytdl = yt_dlp.YoutubeDL()
+    validate_url(url)
     if re.findall(r"^https://www\.youtube\.com/channel/", url) or "list" in url:
         # TODO maybe using ytdl.extract_info
         raise ValueError("Playlist or channel download are not supported at this moment.")
@@ -347,7 +370,6 @@ def download_handler(client: Client, message: types.Message):
     init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     url = message.text
-    logging.info("start %s", url)
 
     try:
         check_link(url)
@@ -367,8 +389,8 @@ def download_handler(client: Client, message: types.Message):
     except ValueError as e:
         message.reply_text(e.__str__(), quote=True)
     except Exception as e:
-        logging.error("Download failed", exc_info=True)
-        message.reply_text(f"❌ Download failed: {e}", quote=True)
+        logging.error("Download failed (%s)", type(e).__name__)
+        message.reply_text("❌ Download failed.", quote=True)
 
 
 @app.on_callback_query(filters.regex(r"document|video|audio"))

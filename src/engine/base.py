@@ -119,7 +119,7 @@ class BaseDownloader(ABC):
             downloaded = d.get("downloaded_bytes", 0)
             total = d.get("total_bytes") or d.get("total_bytes_estimate", 0)
 
-            if total > TG_NORMAL_MAX_SIZE:
+            if max(total, downloaded) > TG_NORMAL_MAX_SIZE:
                 msg = f"Your download file size {sizeof_fmt(total)} is too large for Telegram."
                 raise Exception(msg)
 
@@ -211,7 +211,7 @@ class BaseDownloader(ABC):
 
         success = SimpleNamespace(document=None, video=None, audio=None, animation=None, photo=None)
         if self._format == "document":
-            logging.info("Sending as document for %s", self._url)
+            logging.info("Sending as document")
             success = self.send_something(
                 chat_id=self._chat_id,
                 files=files,
@@ -221,7 +221,7 @@ class BaseDownloader(ABC):
                 caption=meta["caption"],
             )
         elif self._format == "audio":
-            logging.info("Sending as audio for %s", self._url)
+            logging.info("Sending as audio")
             success = self.send_something(
                 chat_id=self._chat_id,
                 files=files,
@@ -229,14 +229,14 @@ class BaseDownloader(ABC):
                 caption=meta["caption"],
             )
         elif self._format == "video":
-            logging.info("Sending as video for %s", self._url)
+            logging.info("Sending as video")
             methods = {"video": meta, "animation": {}, "photo": {}}
             for method, thumb in methods.items():
                 try:
                     success = self.send_something(chat_id=self._chat_id, files=files, _type=method, **meta)
                     break
                 except Exception as e:
-                    logging.error("Retry to send as %s, error:", method, e)
+                    logging.error("Send as %s failed (%s)", method, type(e).__name__)
         else:
             logging.error("Unknown upload format settings")
             return
