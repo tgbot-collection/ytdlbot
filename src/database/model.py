@@ -90,9 +90,12 @@ SessionFactory = create_session()
 
 
 @contextmanager
-def session_manager():
+def session_manager(*, write=False):
     s = SessionFactory()
     try:
+        # Serialize read-then-write setting updates across SQLite connections.
+        if write and s.bind.dialect.name == "sqlite":
+            s.connection().exec_driver_sql("BEGIN IMMEDIATE")
         yield s
         s.commit()
     except Exception as e:
@@ -121,7 +124,7 @@ def get_format_settings(tgid) -> Literal["video", "audio", "document"]:
 
 def set_user_settings(tgid: int, key: str, value: str):
     # set quality or format settings
-    with session_manager() as session:
+    with session_manager(write=True) as session:
         # find user first
         user = session.query(User).filter(User.user_id == tgid).first()
         # upsert
@@ -133,7 +136,7 @@ def set_user_settings(tgid: int, key: str, value: str):
 
 
 def init_user(uid: int):
-    with session_manager() as session:
+    with session_manager(write=True) as session:
         user = session.query(User).filter(User.user_id == uid).first()
         if not user:
             session.add(User(user_id=uid))
