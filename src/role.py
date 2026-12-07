@@ -19,7 +19,9 @@ def main():
         try:
             start()
             heartbeat.start()
-            celery_app.worker_main(["worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO", "-Q", ",".join(heartbeat.queues)])
+            celery_app.worker_main(
+                ["worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO", "-Q", ",".join(heartbeat.queues)]
+            )
         finally:
             heartbeat.stop()
             stop()
