@@ -48,8 +48,7 @@ class DirectDownload(BaseDownloader):
                 f.write(chunk)
         ext = filetype.guess_extension(file)
         if ext is not None:
-            new_name = file.with_suffix(f".{ext}")
-            file.rename(new_name)
+            file = file.rename(file.with_suffix(f".{ext}"))
 
         return [file.as_posix()]
 
