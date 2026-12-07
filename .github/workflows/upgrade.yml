@@ -1,8 +1,6 @@
 name: Upgrade
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 jobs:
   update:
@@ -10,10 +8,7 @@ jobs:
     steps:
       - name: executing remote ssh commands using ssh key
         uses: appleboy/ssh-action@master
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         with:
-          envs: BOT_TOKEN
           host: ${{ secrets.YTDL_BOT_HOST }}
           username: root
           key: ${{ secrets.SSH_KEY }}

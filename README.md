@@ -211,7 +211,11 @@ access requires the bot to remain a member. Stop sends Celery a warm shutdown;
 the client and loop close after work finishes. Configure the stop grace period
 for your largest uploads. In-memory sessions log in again on restart.
 
-Tasks are acknowledged before execution and uploads have no automatic retry.
-A crash can lose a task; a Telegram upload timeout can leave delivery uncertain.
-Check the chat before resubmitting. Durable status/idempotency belong to Phase 3. Phase 1 task 04 isolation and resource limits
+Tasks use late acknowledgement and uploads have no automatic retry. A crash or
+Telegram upload timeout can leave delivery uncertain; check shared task status
+and the chat before resubmitting. Phase 1 task 04 isolation and resource limits
 remain unaccepted; these files do not establish download egress isolation.
+
+Image CI builds both `linux/amd64` and `linux/arm64`. A push to `master`
+publishes Docker Hub and GHCR tags `latest` and the full commit SHA; pull requests and manual
+runs build without publishing. Version tags do not trigger image publication.

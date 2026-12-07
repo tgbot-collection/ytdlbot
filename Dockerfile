@@ -1,13 +1,14 @@
-FROM python:3.12-alpine AS pybuilder
+FROM python:3.12-slim AS pybuilder
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 WORKDIR /build
-RUN apk add --no-cache alpine-sdk python3-dev musl-dev linux-headers
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
-FROM python:3.12-alpine AS runner
+FROM python:3.12-slim AS runner
 WORKDIR /app
-RUN apk add --no-cache ffmpeg libstdc++
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+COPY --from=denoland/deno:2.5.6 /usr/bin/deno /usr/local/bin/deno
 COPY --from=pybuilder /build/.venv /app/.venv
 COPY src /app
 ENV PATH="/app/.venv/bin:$PATH"

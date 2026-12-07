@@ -11,3 +11,8 @@ db_data
 *youtube-cookies*.txt
 .git
 .venv
+data
+*.sqlite
+*.sqlite-*
+.idea
+.ruff_cache
