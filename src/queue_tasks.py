@@ -2,6 +2,7 @@
 
 import os
 import uuid
+import threading
 from celery import Celery
 from config import validate_config
 from download import DownloadTask
@@ -16,10 +17,11 @@ celery_app.conf.update(
     result_serializer="json",
     task_default_queue="downloads",
     broker_connection_timeout=3,
-    broker_transport_options={"socket_connect_timeout": 3, "socket_timeout": 3},
+    broker_transport_options={"socket_connect_timeout": 3, "socket_timeout": 3, "visibility_timeout": 7200},
     task_publish_retry=False,
     worker_prefetch_multiplier=1,
-    task_acks_late=False,
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
     task_ignore_result=True,
 )
 
@@ -47,9 +49,13 @@ def submit(message, url, engine):
             return None
         if not TaskState(task.task_id).create():
             raise RuntimeError("Duplicate task id")
+        try:
+            message.edit_text(f"Queuing (task {task.task_id}).")
+        except Exception:
+            pass
         execute.apply_async(args=[task.to_dict()], task_id=task.task_id, queue=queue, retry=False)
     except Exception:
-        message.edit_text("❌ Queue submission uncertain. Check the chat before retrying.")
+        message.edit_text(f"❌ Queue submission uncertain (task {task.task_id}). Check the chat before retrying.")
         return None
     return task.task_id
 
@@ -61,6 +67,13 @@ def execute(payload):
     state = TaskState(task.task_id)
     if not state.transition({"queued"}, "running"):
         return None
+    timeout = int(os.environ.get("TASK_MAX_SECONDS", "3600"))
+    if timeout < 1 or timeout >= 7200:
+        state.transition({"running"}, "failed")
+        raise ValueError("TASK_MAX_SECONDS must be between 1 and 7199")
+    watchdog = threading.Timer(timeout, os._exit, args=(124,))
+    watchdog.daemon = True
+    watchdog.start()
     try:
         result = deliver(task, state)
         state.transition({"running", "uploading"}, "succeeded")
@@ -72,3 +85,5 @@ def execute(payload):
         else:
             state.transition({"running"}, "failed")
         raise
+    finally:
+        watchdog.cancel()

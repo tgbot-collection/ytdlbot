@@ -22,6 +22,8 @@ Bot 负责接收、授权、缓存查询、任务提交。Worker 独立 MTProto 
 
 Worker 用 `WORKER_QUEUES` 声明消费队列，Bot 用 `QUEUE_DIRECT`、`QUEUE_GENERIC`、`QUEUE_SPECIAL` 指定路由；默认均为 downloads。共享 Redis 中每个 Worker 的队列心跳 30 秒过期，每 10 秒刷新；无心跳时拒绝提交并提示。心跳只代表进程能访问状态 Redis，不证明 Worker 与 broker 或 Telegram 连通。
 
+Celery 使用晚确认和 7200 秒 visibility timeout；应用层自动重试上限为零，不进行退避或自动重发。solo Worker 的看门狗在 `TASK_MAX_SECONDS`（默认 3600，须小于 7200）后终止 Worker 进程，交由进程管理器重启；此措施不保证终止下载器子进程，不替代 04 的完整作业总时限。通过 `python -m task_state <任务ID>` 查询共享状态；运行或上传状态超过看门狗时限加 60 秒时显示 uncertain，但不修改或重排记录。Bot 排队时显示任务 ID。排队或状态存储故障也可能使交付结果不确定，需检查聊天和共享状态后人工处理。
+
 Celery pool、事件循环、Session 生命周期和 peer 解析由任务 07 决定；不预设线程池可行。上传与数据库提交无法组成原子事务，必须明确不确定交付的处理策略。
 
 单机和分布式使用同一镜像、不同角色入口；Flower 可选。配置由 dotenv/环境变量提供，示例文件不含真实秘密。
