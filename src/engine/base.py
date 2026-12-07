@@ -14,13 +14,14 @@ from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import final
+from urllib.parse import urlsplit, urlunsplit
 
 import ffmpeg
 import filetype
 from pyrogram import enums, types
 from tqdm import tqdm
 
-from config import TG_NORMAL_MAX_SIZE, Types
+from config import AUDIO_FORMAT, TG_NORMAL_MAX_SIZE, Types
 from database import Redis
 from database.model import (
     get_format_settings,
@@ -246,7 +247,7 @@ class BaseDownloader(ABC):
             raise ValueError("Upload returned no media identifier")
         mapping = {
             "file_id": json.dumps(ids),
-            "meta": json.dumps({k: v for k, v in meta.items() if k != "thumb"}, ensure_ascii=False),
+            "meta": json.dumps({**{k: v for k, v in meta.items() if k not in {"thumb", "caption"}}, "caption": "Cached media"}, ensure_ascii=False),
         }
 
         # Albums require preserving each media type; do not cache them as a single file.
@@ -260,10 +261,10 @@ class BaseDownloader(ABC):
         return self._redis.get_cache(self._calc_video_key())
 
     def _calc_video_key(self):
-        h = hashlib.md5()
-        h.update((self._url + self._quality + self._format).encode())
-        key = h.hexdigest()
-        return key
+        parsed = urlsplit(self._url)
+        normalized = urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path, parsed.query, ""))
+        values = [normalized, self._quality, self._format, str(AUDIO_FORMAT), str(self._chat_id), str(self._from_user)]
+        return "ytdl:cache:v2:" + hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
 
     @final
     def start(self):

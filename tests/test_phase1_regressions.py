@@ -64,6 +64,7 @@ class Regressions(unittest.TestCase):
         obj = object.__new__(DirectDownload)
         obj._tempdir = tempfile.TemporaryDirectory()
         obj._chat_id, obj._format, obj._url, obj._quality = 1, "document", "https://example.org", "high"
+        obj._from_user = 1
         obj._redis, obj._bot_msg = Mock(), Mock()
         obj.send_something = Mock(
             return_value=[
