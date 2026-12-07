@@ -1,12 +1,32 @@
 [project]
 name = "ytdlbot"
 version = "1.0.0"
-description = "Default template for PDM package"
+description = ""
 authors = [
     {name = "Benny", email = "benny.think@gmail.com"},
 ]
-dependencies = ["tgcrypto>=1.2.5", "yt-dlp[default]==2025.3.21", "APScheduler>=3.11.0", "ffmpeg-python>=0.2.0", "PyMySQL>=1.1.1", "filetype>=1.2.0", "beautifulsoup4>=4.12.3", "fakeredis>=2.26.2", "redis==5.2.1", "requests>=2.32.3", "tqdm>=4.67.1", "token-bucket>=0.3.0", "python-dotenv>=1.0.1", "black>=24.10.0", "sqlalchemy>=2.0.36", "psutil>=6.1.0", "ffpb>=0.4.1", "kurigram==2.1.38", "cryptography>=43.0.3"]
-requires-python = ">3.9"
+dependencies = [
+    "tgcrypto>=1.2.5",
+    "yt-dlp[default]==2025.3.21",
+    "APScheduler>=3.11.0",
+    "ffmpeg-python>=0.2.0",
+    "PyMySQL>=1.1.1",
+    "filetype>=1.2.0",
+    "beautifulsoup4>=4.15.0",
+    "fakeredis>=2.41.0",
+    "redis==5.2.1",
+    "requests>=2.34.2",
+    "tqdm>=4.70.1",
+    "token-bucket>=0.4.0",
+    "python-dotenv>=1.2.4",
+    "black>=26.12.0",
+    "sqlalchemy>=2.1.10",
+    "psutil>=7.2.2",
+    "ffpb>=0.4.1",
+    "kurigram==2.1.38",
+    "cryptography>=51.0.1",
+]
+requires-python = ">3.11"
 readme = "README.md"
 license = {text = "Apache2.0"}
 
