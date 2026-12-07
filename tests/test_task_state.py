@@ -32,7 +32,7 @@ class TaskReliability(unittest.TestCase):
         client.send_document.side_effect = ConnectionError('disconnected')
         with patch('queue_tasks.TaskState', return_value=self.state), patch('worker_runtime.deliver') as deliver:
             deliver.side_effect = lambda task, state: TrackedClient(client, state).send_document(1, 'file')
-            with self.assertRaises(ConnectionError):
+            with self.assertRaisesRegex(RuntimeError, "Download failed"):
                 execute.run(self.task.to_dict())
             self.assertEqual(self.state.read()['status'], 'uncertain')
             execute.run(self.task.to_dict())

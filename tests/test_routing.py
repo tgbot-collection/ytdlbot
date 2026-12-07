@@ -39,6 +39,7 @@ class RoutingTests(unittest.TestCase):
             state.return_value.create.return_value = True
             self.assertIsNotNone(submit(message, "https://example.org/file", "direct"))
             self.assertEqual(publish.call_args.kwargs["queue"], "direct")
+            self.assertEqual(publish.call_args.kwargs["argsrepr"], "[redacted]")
         with patch("queue_tasks.available", return_value=False):
             self.assertIsNone(submit(message, "https://example.org/file", "direct"))
             self.assertIn("No worker available", message.edit_text.call_args.args[0])

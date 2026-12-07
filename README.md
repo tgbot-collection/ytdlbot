@@ -225,3 +225,12 @@ flag, and bounded Redis pings. Worker checks require its own queue heartbeat and
 initial Celery ready signal. These checks do not prove that the broker is
 actively delivering messages or that Telegram can complete an upload. A busy
 solo worker is not pinged through Celery, so health checks do not interrupt it.
+
+The optional Flower profile requires `FLOWER_BASIC_AUTH=user:password` in `.env`:
+`docker compose --profile monitoring up -d flower`. It listens only on
+`127.0.0.1:5555` and is read-only. Restart all workers on the updated image
+before enabling it; older workers and messages can expose task arguments.
+Task events hide argument representations and failure messages. Celery remote
+control is disabled to prevent Flower's worker inspection endpoints exposing
+raw task payloads, so queue/active-task inspection is unavailable. Flower does
+not replace the Redis task-state record and must run on a trusted host.

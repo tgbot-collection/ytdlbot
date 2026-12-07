@@ -23,6 +23,8 @@ celery_app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     task_ignore_result=True,
+    worker_send_task_events=True,
+    worker_enable_remote_control=False,
 )
 
 
@@ -53,7 +55,8 @@ def submit(message, url, engine):
             message.edit_text(f"Queuing (task {task.task_id}).")
         except Exception:
             pass
-        execute.apply_async(args=[task.to_dict()], task_id=task.task_id, queue=queue, retry=False)
+        execute.apply_async(args=[task.to_dict()], task_id=task.task_id, queue=queue, retry=False,
+                            argsrepr="[redacted]", kwargsrepr="{}")
     except Exception:
         message.edit_text(f"❌ Queue submission uncertain (task {task.task_id}). Check the chat before retrying.")
         return None
@@ -84,6 +87,6 @@ def execute(payload):
             state.transition({"uploading"}, "uncertain")
         else:
             state.transition({"running"}, "failed")
-        raise
+        raise RuntimeError("Download failed") from None
     finally:
         watchdog.cancel()

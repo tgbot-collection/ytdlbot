@@ -49,5 +49,19 @@ services:
       redis:
         condition: service_healthy
 
+  flower:
+    profiles: [monitoring]
+    image: bennythink/ytdlbot
+    build: .
+    env_file: [.env]
+    environment:
+      FLOWER_BASIC_AUTH: ${FLOWER_BASIC_AUTH:-}
+    command: [python, -m, flower_entry]
+    ports: ["127.0.0.1:5555:5555"]
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+
 volumes:
   redis-data:
