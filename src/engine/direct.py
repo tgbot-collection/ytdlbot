@@ -38,23 +38,9 @@ class DirectDownload(BaseDownloader):
             name = os.path.basename(self._url)
             return name
 
-    def _requests_download(self):
+    from download import DownloadEngine
 
-        response = public_get(self._url, stream=True)
-        response.raise_for_status()
-        file = Path(self._tempdir.name).joinpath(uuid4().hex)
-        with open(file, "wb") as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                f.write(chunk)
-                if f.tell() > TG_NORMAL_MAX_SIZE:
-                    raise ValueError("Download exceeds size limit")
-        ext = filetype.guess_extension(file)
-        if ext is not None:
-            new_name = file.with_suffix(f".{ext}")
-            file.rename(new_name)
-            file = new_name
-
-        return [file.as_posix()]
+    _requests_download = DownloadEngine._requests_download
 
     def _aria2_download(self):
         ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.4472.124 Safari/537.36"

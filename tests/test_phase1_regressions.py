@@ -24,8 +24,8 @@ class Regressions(unittest.TestCase):
             response = Mock(headers={})
             response.iter_content.return_value = [b"data"]
             with (
-                patch("engine.direct.public_get", return_value=response),
-                patch("engine.direct.filetype.guess_extension", return_value="mp4"),
+                patch("download.public_get", return_value=response),
+                patch("download.filetype.guess_extension", return_value="mp4"),
             ):
                 path = obj._requests_download()[0]
             self.assertTrue(Path(path).exists())
@@ -39,7 +39,7 @@ class Regressions(unittest.TestCase):
             downloader.__enter__ = Mock(return_value=downloader)
             downloader.__exit__ = Mock(return_value=False)
             downloader.download.side_effect = [yt_dlp.utils.DownloadError("Requested format is not available"), None]
-            with patch("engine.generic.yt_dlp.YoutubeDL", return_value=downloader):
+            with patch("download.yt_dlp.YoutubeDL", return_value=downloader):
                 obj._download(["first", "second"])
             self.assertEqual(downloader.download.call_count, 2)
 
@@ -119,7 +119,7 @@ class SecurityChecks(unittest.TestCase):
             obj._url = "https://example.org/file"
             response = Mock()
             response.iter_content.return_value = [b"too large"]
-            with patch("engine.direct.public_get", return_value=response), patch("engine.direct.TG_NORMAL_MAX_SIZE", 3):
+            with patch("download.public_get", return_value=response), patch("download.TG_NORMAL_MAX_SIZE", 3):
                 with self.assertRaises(ValueError):
                     obj._requests_download()
 

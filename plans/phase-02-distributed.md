@@ -14,7 +14,7 @@
 
 ## 阶段进度
 
-- [ ] 05 Downloader 解耦
+- [x] 05 Downloader 解耦
 - [ ] 06 恢复 Celery + Redis
 - [ ] 07 Kurigram 生命周期
 - [ ] 08 部署模式
@@ -30,3 +30,7 @@
 - 已检查 `src/engine/base.py`、`src/engine/__init__.py` 和 `src/main.py`：下载流程仍直接使用 Telegram 对象，不能视为 05 已完成。未运行 Phase 2 验收；待 04 验收后按依赖顺序继续。
 
 用户随后明确同意在 04 未验收的情况下继续 Phase 2；04 的未完成项和部署风险仍然保留。
+
+### 05 验收记录
+
+- 独立 `download.py` 定义 JSON 任务、下载结果及无 Telegram 对象的下载核心；generic/direct 适配器复用核心。JSON 往返、本地字节样本及临时目录清理通过，旧格式回退和下载回归通过。
