@@ -6,6 +6,7 @@ from celery import Celery
 from config import validate_config
 from download import DownloadTask
 from task_state import TaskState
+from routing import available, queue_for
 
 broker = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
 celery_app = Celery("ytdlbot", broker=broker)
@@ -40,9 +41,13 @@ def submit(message, url, engine):
         get_format_settings(message.chat.id),
     )
     try:
+        queue = queue_for(engine)
+        if not available(queue):
+            message.edit_text("❌ No worker available for this download type. Please try later.")
+            return None
         if not TaskState(task.task_id).create():
             raise RuntimeError("Duplicate task id")
-        execute.apply_async(args=[task.to_dict()], task_id=task.task_id, retry=False)
+        execute.apply_async(args=[task.to_dict()], task_id=task.task_id, queue=queue, retry=False)
     except Exception:
         message.edit_text("❌ Queue submission uncertain. Check the chat before retrying.")
         return None

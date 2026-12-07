@@ -13,11 +13,15 @@ def main():
     elif role == "worker":
         from queue_tasks import celery_app
         from worker_runtime import start, stop
+        from routing import Heartbeat, worker_queues
 
+        heartbeat = Heartbeat(worker_queues())
         try:
             start()
-            celery_app.worker_main(["worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO"])
+            heartbeat.start()
+            celery_app.worker_main(["worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO", "-Q", ",".join(heartbeat.queues)])
         finally:
+            heartbeat.stop()
             stop()
     else:
         raise ValueError("ROLE must be bot or worker")
