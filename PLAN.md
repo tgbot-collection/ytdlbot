@@ -1,0 +1,29 @@
+# ytdlbot v2.0 — Renaissance
+
+## 执行约定
+
+以当前 master 为基础，参考历史 Celery 实现，不回退旧版本。保留 Kurigram/MTProto、Redis、SQLAlchemy、yt-dlp、FFmpeg；恢复 Bot/Worker 分布式模式。模型名称沿用用户的 Luna/Terra/Sol 分档，属于任务分配建议，不保证具体额度或模型能力。默认 Terra，简单任务 Luna，复杂并发与最终审查 Sol。每项独立提交，完成验收后勾选；发现与实际源码不符时先记录再调整，不凭空实现。
+
+不设置 YouTube 下载成功率门槛，不研究 IP 封锁，不引入代理绕过方案。不做 Prometheus/Grafana、Kubernetes、自研后台、全量异步重写、大规模测试或运行时 AI。允许必要的小型回归测试和本地模拟验收。不得提交真实 token、session、cookie、密码或 `.env`。不默认升级数据库主版本，不删除现有用户数据。
+
+## 阶段索引
+
+| Phase | 详细计划 | 推荐主模型 | 任务 | 状态 |
+|---|---|---|---|---|
+| 1 | [基础整理](plans/phase-01-foundation.md) | Terra Medium | 01–04 | 未开始 |
+| 2 | [恢复分布式架构](plans/phase-02-distributed.md) | Sol（建议 Medium 或 High） | 05–08 | 未开始 |
+| 3 | [调度与可靠性](plans/phase-03-reliability.md) | Sol（建议 Medium） | 09–12 | 未开始 |
+| 4 | [构建与部署](plans/phase-04-deployment.md) | Terra Medium | 13–15 | 未开始 |
+| 5 | [收尾与发布](plans/phase-05-release.md) | Terra Medium；最终审查建议 Sol | 16–17 | 未开始 |
+
+## 执行方式
+
+一句话：请自主完成 Phase 1，按计划逐项实现和验收，更新进度，不要进入下一阶段。
+
+每个阶段独立执行；阶段内无需人工逐项确认。模型切换仅在运行环境确实支持时执行，否则沿用当前模型。不得自动 push 或发布。
+
+## 依赖顺序
+
+01–04 → 05 → 06–07 → 08 → 09–12 → 13–15 → 16–17。13 可提前准备，10–12 在核心链路稳定后并行。P0 为发布阻塞项，P1 可经用户确认延期。
+
+本计划基于此前对仓库的审查摘要，未在本次重新读取源码或执行测试。所有具体缺陷、版本及接口应由执行模型对实际 checkout 复核。
