@@ -63,9 +63,11 @@ def krakenfiles_download(client, bot_message, url: str):
 
         except ValueError as e:
             bot_message.edit_text(f"Download failed!❌\n{str(e)}")
+            raise
         except Exception as e:
             bot_message.edit_text(
                 f"Download failed!❌\nAn error occurred: {str(e)}\nPlease check your URL and try again."
             )
+            raise
 
     _download(url)

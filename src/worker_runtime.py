@@ -47,7 +47,27 @@ class ProgressMessage:
             pass
 
 
-def deliver(task):
+class TrackedClient:
+    def __init__(self, client, state):
+        self.client, self.state = client, state
+
+    def __getattr__(self, name):
+        method = getattr(self.client, name)
+        if name not in {"send_document", "send_audio", "send_video", "send_animation", "send_photo", "send_media_group"}:
+            return method
+
+        def send(*args, **kwargs):
+            if not self.state.transition({"running"}, "uploading"):
+                raise RuntimeError("Task cannot start another upload")
+            result = method(*args, **kwargs)
+            messages = result if isinstance(result, list) else [result]
+            self.state.transition({"uploading"}, "uploading", message_ids=[m.id for m in messages])
+            return result
+
+        return send
+
+
+def deliver(task, state=None):
     from engine.generic import YoutubeDownload
     from engine.direct import DirectDownload
     from engine.security import validate_url
@@ -58,6 +78,7 @@ def deliver(task):
     if _client is None:
         raise RuntimeError("Use the worker role with the solo pool")
     message = ProgressMessage(task)
+    client = TrackedClient(_client, state) if state else _client
     validate_url(task.url)
     try:
         # Resolve the peer in this independent session before downloading.
@@ -65,13 +86,13 @@ def deliver(task):
         if task.engine == "special":
             host = urlparse(task.url).hostname
             if host in {"pixeldrain.com", "www.pixeldrain.com"}:
-                return pixeldrain_download(_client, message, task.url)
+                return pixeldrain_download(client, message, task.url)
             if host in {"krakenfiles.com", "www.krakenfiles.com"}:
-                return krakenfiles_download(_client, message, task.url)
+                return krakenfiles_download(client, message, task.url)
             if host not in {"instagram.com", "www.instagram.com"}:
                 raise ValueError("Unsupported special host")
         cls = DirectDownload if task.engine == "direct" else YoutubeDownload
-        downloader = cls(_client, message, task.url)
+        downloader = cls(client, message, task.url)
         downloader._from_user = task.user_id
         downloader._quality, downloader._format = task.quality, task.format
         downloader.start()

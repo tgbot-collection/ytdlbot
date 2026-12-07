@@ -4,7 +4,9 @@ services:
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
-    command: [sh, -c, 'exec redis-server --requirepass "$${REDIS_PASSWORD}"']
+    command: [sh, -c, 'exec redis-server --requirepass "$${REDIS_PASSWORD}" --appendonly yes --appendfsync always --maxmemory-policy noeviction']
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: [CMD-SHELL, 'REDISCLI_AUTH="$${REDIS_PASSWORD}" redis-cli ping']
       interval: 10s
@@ -34,3 +36,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+
+volumes:
+  redis-data:

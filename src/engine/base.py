@@ -223,13 +223,7 @@ class BaseDownloader(ABC):
             )
         elif self._format == "video":
             logging.info("Sending as video")
-            methods = {"video": meta, "animation": {}, "photo": {}}
-            for method, thumb in methods.items():
-                try:
-                    success = self.send_something(chat_id=self._chat_id, files=files, _type=method, **meta)
-                    break
-                except Exception as e:
-                    logging.error("Send as %s failed (%s)", method, type(e).__name__)
+            success = self.send_something(chat_id=self._chat_id, files=files, _type="video", **meta)
         else:
             logging.error("Unknown upload format settings")
             return

@@ -5,6 +5,7 @@ import uuid
 from celery import Celery
 from config import validate_config
 from download import DownloadTask
+from task_state import TaskState
 
 broker = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
 celery_app = Celery("ytdlbot", broker=broker)
@@ -39,9 +40,11 @@ def submit(message, url, engine):
         get_format_settings(message.chat.id),
     )
     try:
+        if not TaskState(task.task_id).create():
+            raise RuntimeError("Duplicate task id")
         execute.apply_async(args=[task.to_dict()], task_id=task.task_id, retry=False)
     except Exception:
-        message.edit_text("❌ Queue unavailable. Please try again later.")
+        message.edit_text("❌ Queue submission uncertain. Check the chat before retrying.")
         return None
     return task.task_id
 
@@ -49,5 +52,18 @@ def submit(message, url, engine):
 @celery_app.task(name="ytdlbot.download", autoretry_for=())
 def execute(payload):
     from worker_runtime import deliver
-
-    return deliver(DownloadTask.from_dict(payload))
+    task = DownloadTask.from_dict(payload)
+    state = TaskState(task.task_id)
+    if not state.transition({"queued"}, "running"):
+        return None
+    try:
+        result = deliver(task, state)
+        state.transition({"running", "uploading"}, "succeeded")
+        return result
+    except Exception:
+        current = state.read()
+        if current and current["status"] == "uploading":
+            state.transition({"uploading"}, "uncertain")
+        else:
+            state.transition({"running"}, "failed")
+        raise
