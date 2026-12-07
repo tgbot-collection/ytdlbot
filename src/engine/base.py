@@ -36,7 +36,7 @@ from engine.helper import debounce, sizeof_fmt
 def generate_input_media(file_paths: list, cap: str) -> list:
     input_media = []
     for path in file_paths:
-        mime = filetype.guess_mime(path)
+        mime = filetype.guess_mime(path) or "application/octet-stream"
         if "video" in mime:
             input_media.append(types.InputMediaVideo(media=path))
         elif "image" in mime:
@@ -159,9 +159,13 @@ class BaseDownloader(ABC):
     def send_something(self, *, chat_id, files, _type, caption=None, thumb=None, **kwargs):
         self._client.send_chat_action(chat_id, enums.ChatAction.UPLOAD_DOCUMENT)
         is_cache = kwargs.pop("cache", False)
-        if len(files) > 1 and is_cache == False:
-            inputs = generate_input_media(files, caption)
-            return self._client.send_media_group(chat_id, inputs)[0]
+        if len(files) > 1:
+            if is_cache:
+                inputs = [types.InputMediaDocument(media=file_id) for file_id in files]
+                inputs[0].caption = caption
+            else:
+                inputs = generate_input_media(files, caption)
+            return self._client.send_media_group(chat_id, inputs)
         else:
             return self._methods[_type](
                 chat_id,
@@ -212,7 +216,7 @@ class BaseDownloader(ABC):
                 chat_id=self._chat_id,
                 files=files,
                 _type="document",
-                thumb=meta["thumb"],
+                thumb=meta.get("thumb"),
                 force_document=True,
                 caption=meta["caption"],
             )
@@ -238,13 +242,29 @@ class BaseDownloader(ABC):
             return
 
         video_key = self._calc_video_key()
-        obj = success.document or success.video or success.audio or success.animation or success.photo
+        messages = success if isinstance(success, list) else [success]
+        media = [
+            next(
+                (
+                    getattr(msg, name, None)
+                    for name in ("document", "video", "audio", "animation", "photo")
+                    if getattr(msg, name, None)
+                ),
+                None,
+            )
+            for msg in messages
+        ]
+        ids = [item.file_id for item in media if item is not None]
+        if len(ids) != len(messages):
+            raise ValueError("Upload returned no media identifier")
         mapping = {
-            "file_id": json.dumps([getattr(obj, "file_id", None)]),
+            "file_id": json.dumps(ids),
             "meta": json.dumps({k: v for k, v in meta.items() if k != "thumb"}, ensure_ascii=False),
         }
 
-        self._redis.add_cache(video_key, mapping)
+        # Albums require preserving each media type; do not cache them as a single file.
+        if len(ids) == 1:
+            self._redis.add_cache(video_key, mapping)
         # change progress bar to done
         self._bot_msg.edit_text("✅ Success")
         return success
@@ -260,15 +280,20 @@ class BaseDownloader(ABC):
 
     @final
     def start(self):
-        check_quota(self._from_user)
-        if cache := self._get_video_cache():
-            logging.info("Cache hit for %s", self._url)
-            meta, file_id = json.loads(cache["meta"]), json.loads(cache["file_id"])
-            meta["cache"] = True
-            self._upload(file_id, meta)
-        else:
-            self._start()
-        self._record_usage()
+        try:
+            check_quota(self._from_user)
+            if cache := self._get_video_cache():
+                meta, file_id = json.loads(cache["meta"]), json.loads(cache["file_id"])
+                if len(file_id) == 1 and file_id[0]:
+                    meta["cache"] = True
+                    self._upload(file_id, meta)
+                else:
+                    self._start()
+            else:
+                self._start()
+            self._record_usage()
+        finally:
+            self._tempdir.cleanup()
 
     @abstractmethod
     def _start(self):

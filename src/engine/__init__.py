@@ -28,7 +28,7 @@ def special_download_entrance(client, bot_message, url):
     if "youtube.com" in domain or "youtu.be" in domain:
         raise ValueError("ERROR: For Youtube links, just send the link.")
     elif "www.instagram.com" in domain:
-        dl = InstagramDownload(client, bot_message, url)
+        dl = YoutubeDownload(client, bot_message, url)
         dl.start()
     elif "pixeldrain.com" in domain:
         return pixeldrain_download(client, bot_message, url)

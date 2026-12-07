@@ -16,7 +16,7 @@
 
 - [x] 01 依赖与工具链
 - [x] 02 dotenv 配置
-- [ ] 03 修复已知缺陷
+- [x] 03 修复已知缺陷
 - [ ] 04 安全与资源限制
 
 ## 阶段验收
@@ -30,3 +30,7 @@
 ### 02 验收记录
 
 - 空环境导入入口提示缺少 APP_ID、APP_HASH、BOT_TOKEN、OWNER、DB_DSN；临时 `.env` 与环境变量覆盖测试通过。启用 VIP 时要求 PROVIDER_TOKEN。`git ls-files` 检查仅有 `.env.example`；Compose 已有 env_file。Docker 构建和真实凭据未验证。
+
+### 03 验收记录
+
+- `PYTHONPATH=src python -m unittest discover -s tests`：6 项通过，覆盖格式回退、重命名、Kraken 表单、M3U8、相册不错误缓存和异常清理。Instagram 入口改用 yt-dlp，移除对未部署服务的运行时依赖；相册暂不缓存。过时远程升级命令改为 Compose；真实 Instagram、Telegram 和远端部署未验证。

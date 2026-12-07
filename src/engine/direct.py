@@ -49,6 +49,7 @@ class DirectDownload(BaseDownloader):
         if ext is not None:
             new_name = file.with_suffix(f".{ext}")
             file.rename(new_name)
+            file = new_name
 
         return [file.as_posix()]
 
@@ -99,8 +100,6 @@ class DirectDownload(BaseDownloader):
             success = self._process.wait() == 0
             if not success:
                 raise subprocess.CalledProcessError(self._process.returncode, command, self._process.stderr.read())
-            if self._process.returncode != 0:
-                raise subprocess.CalledProcessError(self._process.returncode, command, stderr)
 
             files = [f for f in Path(temp_dir).glob("*") if f.is_file()]
             if not files:

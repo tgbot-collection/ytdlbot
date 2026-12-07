@@ -115,16 +115,16 @@ class YoutubeDownload(BaseDownloader):
             # Always use the `source` format for Google Drive URLs.
             formats = ["source"] + formats
 
-        files = None
-        for f in formats:
-            ydl_opts["format"] = f
-            logging.info("yt-dlp options: %s", ydl_opts)
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([self._url])
-            files = list(Path(self._tempdir.name).glob("*"))
-            break
-
-        return files
+        for index, fmt in enumerate(formats):
+            ydl_opts["format"] = fmt
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    ydl.download([self._url])
+                return list(Path(self._tempdir.name).glob("*"))
+            except yt_dlp.utils.DownloadError as exc:
+                if "Requested format is not available" not in str(exc) or index == len(formats) - 1:
+                    raise
+        return []
 
     def _start(self, formats=None):
         # start download and upload, no cache hit

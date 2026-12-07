@@ -337,7 +337,7 @@ def check_link(url: str):
         raise ValueError("Playlist or channel download are not supported at this moment.")
 
     if not M3U8_SUPPORT and (re.findall(r"m3u8|\.m3u8|\.m3u$", url.lower())):
-        return "m3u8 links are disabled."
+        raise ValueError("m3u8 links are disabled.")
 
 
 @app.on_message(filters.incoming & filters.text)

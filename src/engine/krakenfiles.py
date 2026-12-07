@@ -6,6 +6,7 @@
 __author__ = "SanujaNS <sanujas@sanuja.biz>"
 
 import requests
+from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 from engine.direct import DirectDownload
 
@@ -19,16 +20,11 @@ def krakenfiles_download(client, bot_message, url: str):
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "html.parser")
 
-            if post_url := soup.xpath('//form[@id="dl-form"]/@action'):
-                post_url = f"https://krakenfiles.com{post_url[0]}"
-            else:
-                raise ValueError("ERROR: Unable to find post link.")
-            if token := soup.xpath('//input[@id="dl-token"]/@value'):
-                data = {"token": token[0]}
-            else:
-                raise ValueError("ERROR: Unable to find token for post.")
-
-            return list(zip(post_url, data))
+            form = soup.select_one("form#dl-form")
+            token = soup.select_one("input#dl-token")
+            if not form or not form.get("action") or not token or not token.get("value"):
+                raise ValueError("Unable to find download form or token")
+            return [(urljoin(url, form["action"]), {"token": token["value"]})]
 
         except requests.RequestException as e:
             raise ValueError(f"Failed to fetch page: {str(e)}")
