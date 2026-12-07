@@ -6,6 +6,7 @@ from engine.base import BaseDownloader
 
 class DirectDownload(BaseDownloader):
     _requests_download = DownloadEngine._requests_download
+    _extract_audio = DownloadEngine._extract_audio
 
     def _setup_formats(self):
         return None

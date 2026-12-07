@@ -2,6 +2,8 @@
 
 import os
 import tempfile
+
+import ffmpeg
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -67,6 +69,8 @@ class DownloadEngine:
         ]
 
     def _setup_formats(self) -> list | None:
+        if self._format == "audio":
+            return ["bestaudio/best"]
         if not is_youtube(self._url):
             return [None]
 
@@ -149,7 +153,7 @@ class DownloadEngine:
             try:
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([self._url])
-                return list(Path(self._tempdir.name).glob("*"))
+                return self._extract_audio(list(Path(self._tempdir.name).glob("*")))
             except yt_dlp.utils.DownloadError as exc:
                 if "Requested format is not available" not in str(exc) or index == len(formats) - 1:
                     raise
@@ -171,4 +175,24 @@ class DownloadEngine:
             file.rename(new_name)
             file = new_name
 
-        return [file.as_posix()]
+        return self._extract_audio([file.as_posix()])
+
+    def _extract_audio(self, files):
+        """Produce audio-only files before upload, including for plain video URLs."""
+        if getattr(self, "_format", "video") != "audio":
+            return files
+        extension = AUDIO_FORMAT or "m4a"
+        if extension not in {"m4a", "mp3", "wav", "aac", "flac", "opus", "ogg"}:
+            raise ValueError("Unsupported AUDIO_FORMAT")
+        outputs = []
+        for file in files:
+            source = Path(file)
+            target = source.with_name(source.stem + ".audio." + extension)
+            try:
+                ffmpeg.input(str(source)).output(str(target), vn=None).run(capture_stdout=True, capture_stderr=True)
+            except ffmpeg.Error:
+                target.unlink(missing_ok=True)
+                raise ValueError("Audio extraction failed; verify that the media contains audio") from None
+            source.unlink()
+            outputs.append(str(target))
+        return outputs

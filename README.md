@@ -54,7 +54,11 @@ With Python 3.12, uv, FFmpeg and Redis available:
 ```sh
 UV_CACHE_DIR=/tmp/ytdl-uv uv sync --locked
 UV_CACHE_DIR=/tmp/ytdl-uv PYTHONPATH=src uv run --locked python -m unittest discover -s tests
+UV_CACHE_DIR=/tmp/ytdl-uv uv run --locked ruff check src tests
+UV_CACHE_DIR=/tmp/ytdl-uv uv run --locked ruff format --check .
 ```
+
+Ruff configuration is in `pyproject.toml`. Run `uv run --locked ruff format .` to format Python files. Audio mode extracts an audio-only file using FFmpeg, including for direct media URLs; the source must contain audio.
 
 Tests use mocks or local resources; passing them does not establish a real Telegram deployment. See [Phase 5](plans/phase-05-release.md) for release acceptance and outstanding checks.
 

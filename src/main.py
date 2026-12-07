@@ -83,7 +83,7 @@ def private_use(func):
             users = []
 
         if users and chat_id not in users:
-            message.reply_text("You are not authorized to use this bot.", quote=True)
+            message.reply_text("You are not authorized to use this bot.")
             return
 
         return func(client, message)
@@ -122,22 +122,10 @@ def ping_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
 
-    def send_message_and_measure_ping():
-        start_time = int(round(time.time() * 1000))
-        reply: types.Message | typing.Any = client.send_message(chat_id, "Starting Ping...")
-
-        end_time = int(round(time.time() * 1000))
-        ping_time = int(round(end_time - start_time))
-        message_sent = True
-        if message_sent:
-            message.reply_text(f"Ping: {ping_time:.2f} ms", quote=True)
-        time.sleep(0.5)
-        client.edit_message_text(chat_id=reply.chat.id, message_id=reply.id, text="Ping Calculation Complete.")
-        time.sleep(1)
-        client.delete_messages(chat_id=reply.chat.id, message_ids=reply.id)
-
-    thread = threading.Thread(target=send_message_and_measure_ping)
-    thread.start()
+    start = time.perf_counter()
+    reply = client.send_message(chat_id, "Starting Ping...")
+    ping_time = (time.perf_counter() - start) * 1000
+    client.edit_message_text(chat_id=reply.chat.id, message_id=reply.id, text=f"Ping: {ping_time:.2f} ms")
 
 
 @app.on_message(filters.command(["stats"]))
@@ -185,9 +173,9 @@ def stats_handler(client: Client, message: types.Message):
     )
 
     if message.from_user.id in OWNER:
-        message.reply_text(owner_stats, quote=True)
+        message.reply_text(owner_stats)
     else:
-        message.reply_text(user_stats, quote=True)
+        message.reply_text(user_stats)
 
 
 @app.on_message(filters.command(["settings"]))
@@ -223,14 +211,14 @@ def direct_download(client: Client, message: types.Message):
     url, new_name = extract_url_and_name(message_text)
 
     if url is None or not re.findall(r"^https?://", url.lower()):
-        message.reply_text("Send me a correct LINK.", quote=True)
+        message.reply_text("Send me a correct LINK.")
         return
     try:
         check_link(url)
     except ValueError as exc:
-        message.reply_text(str(exc), quote=True)
+        message.reply_text(str(exc))
         return
-    bot_msg = message.reply_text("Direct download request received.", quote=True)
+    bot_msg = message.reply_text("Direct download request received.")
     direct_entrance(client, bot_msg, url)
 
 
@@ -243,14 +231,14 @@ def spdl_handler(client: Client, message: types.Message):
     url, new_name = extract_url_and_name(message_text)
 
     if url is None or not re.findall(r"^https?://", url.lower()):
-        message.reply_text("Something wrong 🤔.\nCheck your URL and send me again.", quote=True)
+        message.reply_text("Something wrong 🤔.\nCheck your URL and send me again.")
         return
     try:
         check_link(url)
     except ValueError as exc:
-        message.reply_text(str(exc), quote=True)
+        message.reply_text(str(exc))
         return
-    bot_msg = message.reply_text("SPDL request received.", quote=True)
+    bot_msg = message.reply_text("SPDL request received.")
     special_download_entrance(client, bot_msg, url)
 
 
@@ -263,15 +251,15 @@ def ytdl_handler(client: Client, message: types.Message):
     url, new_name = extract_url_and_name(message_text)
 
     if url is None or not re.findall(r"^https?://", url.lower()):
-        message.reply_text("Check your URL.", quote=True)
+        message.reply_text("Check your URL.")
         return
 
     try:
         check_link(url)
     except ValueError as exc:
-        message.reply_text(str(exc), quote=True)
+        message.reply_text(str(exc))
         return
-    bot_msg = message.reply_text("Group download request received.", quote=True)
+    bot_msg = message.reply_text("Group download request received.")
 
     youtube_entrance(client, bot_msg, url)
 
@@ -293,7 +281,7 @@ def download_handler(client: Client, message: types.Message):
     try:
         check_link(url)
         # raise pyrogram.errors.exceptions.FloodWait(10)
-        bot_msg: types.Message | Any = message.reply_text("Task received.", quote=True)
+        bot_msg: types.Message | Any = message.reply_text("Task received.")
         client.send_chat_action(chat_id, enums.ChatAction.UPLOAD_VIDEO)
         youtube_entrance(client, bot_msg, url)
     except pyrogram.errors.Flood as e:
@@ -301,15 +289,15 @@ def download_handler(client: Client, message: types.Message):
         f.write(str(e).encode())
         f.write(b"Your job will be done soon. Just wait!")
         f.name = "Please wait.txt"
-        message.reply_document(f, caption=f"Flood wait! Please wait {e} seconds...", quote=True)
+        message.reply_document(f, caption=f"Flood wait! Please wait {e} seconds...")
         f.close()
         client.send_message(OWNER, f"Flood wait! 🙁 {e} seconds....")
         time.sleep(e.value)
     except ValueError as e:
-        message.reply_text(e.__str__(), quote=True)
+        message.reply_text(e.__str__())
     except Exception as e:
         logging.error("Download failed (%s)", type(e).__name__)
-        message.reply_text("❌ Download failed.", quote=True)
+        message.reply_text("❌ Download failed.")
 
 
 @app.on_callback_query(filters.regex(r"document|video|audio"))
@@ -343,5 +331,6 @@ By @BennyThink
     """
     print(banner)
     from health import start_monitor
+
     start_monitor("bot", lambda: app.is_connected)
     app.run()

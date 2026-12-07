@@ -160,8 +160,12 @@ class BaseDownloader(ABC):
         media_types = kwargs.pop("media_types", [])
         if len(files) > 1:
             if is_cache:
-                constructors = {"document": types.InputMediaDocument, "video": types.InputMediaVideo,
-                                "audio": types.InputMediaAudio, "photo": types.InputMediaPhoto}
+                constructors = {
+                    "document": types.InputMediaDocument,
+                    "video": types.InputMediaVideo,
+                    "audio": types.InputMediaAudio,
+                    "photo": types.InputMediaPhoto,
+                }
                 inputs = [constructors[kind](media=file_id) for kind, file_id in zip(media_types, files, strict=True)]
                 inputs[0].caption = caption
             else:
@@ -220,7 +224,8 @@ class BaseDownloader(ABC):
                 thumb=meta.get("thumb"),
                 force_document=True,
                 caption=meta["caption"],
-                cache=meta.get("cache", False), media_types=meta.get("media_types", []),
+                cache=meta.get("cache", False),
+                media_types=meta.get("media_types", []),
             )
         elif self._format == "audio":
             logging.info("Sending as audio")
@@ -229,7 +234,8 @@ class BaseDownloader(ABC):
                 files=files,
                 _type="audio",
                 caption=meta["caption"],
-                cache=meta.get("cache", False), media_types=meta.get("media_types", []),
+                cache=meta.get("cache", False),
+                media_types=meta.get("media_types", []),
             )
         elif self._format == "video":
             logging.info("Sending as video")
@@ -240,15 +246,30 @@ class BaseDownloader(ABC):
 
         video_key = self._calc_video_key()
         messages = success if isinstance(success, list) else [success]
-        media = [next(((name, getattr(msg, name)) for name in ("document", "video", "audio", "animation", "photo")
-                       if getattr(msg, name, None)), None) for msg in messages]
+        media = [
+            next(
+                (
+                    (name, getattr(msg, name))
+                    for name in ("document", "video", "audio", "animation", "photo")
+                    if getattr(msg, name, None)
+                ),
+                None,
+            )
+            for msg in messages
+        ]
         ids = [item[1].file_id for item in media if item is not None]
         if len(ids) != len(messages):
             raise ValueError("Upload returned no media identifier")
         mapping = {
             "file_id": json.dumps(ids),
-            "meta": json.dumps({**{k: v for k, v in meta.items() if k not in {"thumb", "caption", "cache", "media_types"}},
-                                "caption": "Cached media", "media_types": [item[0] for item in media]}, ensure_ascii=False),
+            "meta": json.dumps(
+                {
+                    **{k: v for k, v in meta.items() if k not in {"thumb", "caption", "cache", "media_types"}},
+                    "caption": "Cached media",
+                    "media_types": [item[0] for item in media],
+                },
+                ensure_ascii=False,
+            ),
         }
 
         if len(ids) == 1 or all(item[0] != "animation" for item in media):
@@ -264,11 +285,16 @@ class BaseDownloader(ABC):
         parsed = urlsplit(self._url)
         normalized = urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path, parsed.query, ""))
         values = [normalized, self._quality, self._format, str(AUDIO_FORMAT), str(self._chat_id), str(self._from_user)]
-        return "ytdl:cache:v2:" + hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+        version = "v3-audio" if self._format == "audio" else "v2"
+        return (
+            "ytdl:cache:" + version + ":" + hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+        )
 
     @final
     def start(self):
-        lock = self._redis.r.lock(self._calc_video_key() + ":lock", timeout=120, blocking_timeout=120, thread_local=False)
+        lock = self._redis.r.lock(
+            self._calc_video_key() + ":lock", timeout=120, blocking_timeout=120, thread_local=False
+        )
         acquired = False
         stop = threading.Event()
         self._cache_lock_lost = threading.Event()

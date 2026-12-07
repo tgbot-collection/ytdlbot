@@ -55,8 +55,14 @@ def submit(message, url, engine):
             message.edit_text(f"Queuing (task {task.task_id}).")
         except Exception:
             pass
-        execute.apply_async(args=[task.to_dict()], task_id=task.task_id, queue=queue, retry=False,
-                            argsrepr="[redacted]", kwargsrepr="{}")
+        execute.apply_async(
+            args=[task.to_dict()],
+            task_id=task.task_id,
+            queue=queue,
+            retry=False,
+            argsrepr="[redacted]",
+            kwargsrepr="{}",
+        )
     except Exception:
         message.edit_text(f"❌ Queue submission uncertain (task {task.task_id}). Check the chat before retrying.")
         return None
@@ -66,6 +72,7 @@ def submit(message, url, engine):
 @celery_app.task(name="ytdlbot.download", autoretry_for=())
 def execute(payload):
     from worker_runtime import deliver
+
     task = DownloadTask.from_dict(payload)
     state = TaskState(task.task_id)
     if not state.transition({"queued"}, "running"):

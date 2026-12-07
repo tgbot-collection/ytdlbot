@@ -27,8 +27,16 @@ def main():
         try:
             start()
             heartbeat.start()
-            start_monitor("worker", lambda: ready.is_set() and heartbeat.thread.is_alive()
-                          and worker_runtime._client is not None and worker_runtime._client.is_connected, heartbeat)
+            start_monitor(
+                "worker",
+                lambda: (
+                    ready.is_set()
+                    and heartbeat.thread.is_alive()
+                    and worker_runtime._client is not None
+                    and worker_runtime._client.is_connected
+                ),
+                heartbeat,
+            )
             celery_app.worker_main(
                 ["worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO", "-Q", ",".join(heartbeat.queues)]
             )

@@ -1,4 +1,5 @@
 """Per-chat settings stored in SQLite."""
+
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal

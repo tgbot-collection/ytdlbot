@@ -33,7 +33,8 @@ class BotText:
     about = "YouTube Downloader by @BennyThink.\n\nOpen source on GitHub: https://github.com/tgbot-collection/ytdlbot"
 
     settings = """
-Please choose the preferred format and video quality for your video. These settings only **apply to YouTube videos**.
+Please choose the preferred format and video quality for your video. Video quality selection applies to YouTube. Sending type applies to downloaded media.
+Audio mode extracts the audio track; the source must contain audio.
 High: 1080P
 Medium: 720P
 Low: 480P

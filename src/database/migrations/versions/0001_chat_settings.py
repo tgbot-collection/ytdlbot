@@ -1,4 +1,5 @@
 """Create per-chat settings for fresh installations."""
+
 from alembic import op
 import sqlalchemy as sa
 

@@ -53,7 +53,14 @@ class TrackedClient:
 
     def __getattr__(self, name):
         method = getattr(self.client, name)
-        if name not in {"send_document", "send_audio", "send_video", "send_animation", "send_photo", "send_media_group"}:
+        if name not in {
+            "send_document",
+            "send_audio",
+            "send_video",
+            "send_animation",
+            "send_photo",
+            "send_media_group",
+        }:
             return method
 
         def send(*args, **kwargs):

@@ -74,6 +74,7 @@ class Regressions(unittest.TestCase):
         )
         obj._upload(["one", "two"], {"caption": "caption", "thumb": None})
         import json
+
         mapping = obj._redis.add_cache.call_args.args[1]
         self.assertEqual(json.loads(mapping["file_id"]), ["one", "two"])
         self.assertEqual(json.loads(mapping["meta"])["media_types"], ["document", "document"])

@@ -1,4 +1,5 @@
 """Exercise migrations and settings using independent SQLite processes."""
+
 import os
 import sqlite3
 import subprocess
@@ -12,8 +13,10 @@ class SQLiteSettings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = f"{directory}/settings.sqlite"
             env = dict(os.environ, DB_DSN=f"sqlite:///{path}", PYTHONPATH="src")
+
             def run(code):
                 subprocess.run([sys.executable, "-c", code], env=env, check=True, capture_output=True)
+
             run("from database.model import migrate; migrate(); migrate()")
             with sqlite3.connect(path) as db:
                 tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
