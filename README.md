@@ -12,6 +12,50 @@ Copy `.env.example` to `.env` and provide `APP_ID`, `APP_HASH`, `BOT_TOKEN`, and
 
 For Compose, generate a Redis password and set `REDIS_PASSWORD` and the password in all three Redis URLs to the same value; URL-encode special characters in URLs. Defaults use Redis databases 0 for the broker and 1 for cache and task state. Set `AUDIO_FORMAT` explicitly (for example `m4a`). `WORKERS` and `ENABLE_FFMPEG` are retained configuration fields but do not currently control the worker pool or enable FFmpeg. Upload size and caption limits are constants, not environment settings.
 
+## Run locally without Docker
+
+The application always uses Celery for downloads; there is no switch to run downloads inside the Bot process. Running `python src/main.py` from the repository root starts only the Bot, which submits tasks to Redis. A separate application Worker must be running to download and upload media. Without a matching Worker heartbeat, submissions receive a “No worker available” message. The source entry point is `src/main.py`, not a root-level `main.py`.
+
+Install Python 3.12, uv, FFmpeg (including ffprobe), and a local Redis service. Start Redis with authentication and persistence, then configure the repository root `.env` with Telegram credentials and Redis addresses reachable from your local processes. The Compose hostname `redis` normally works only inside the Compose network; replace it with the actual local host and port. For example, using a URL-encoded password in the placeholders below:
+
+```dotenv
+REDIS_HOST=127.0.0.1
+CELERY_BROKER_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/0
+CACHE_REDIS_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/1
+TASK_REDIS_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/1
+DB_DSN=sqlite:///ytdlbot.sqlite
+WORKER_QUEUES=downloads
+QUEUE_DIRECT=downloads
+QUEUE_GENERIC=downloads
+QUEUE_SPECIAL=downloads
+WORKER_SESSION_DIR=data/worker-sessions
+WORKER_SESSION_ID=auto
+```
+
+Replace the placeholder with the password configured on your Redis server; do not paste this example over your Telegram credentials. Keep broker, cache and task-state configuration consistent between Bot and Workers. The supplied Compose Redis has no published port, so starting that service alone does not make it reachable at `127.0.0.1:6379` from the host.
+
+From the repository root, install dependencies:
+
+```sh
+uv sync --locked
+```
+
+In terminal 1, start the Bot:
+
+```sh
+PYTHONPATH=src ROLE=bot uv run --locked python src/role.py
+```
+
+In terminal 2, start one solo Worker:
+
+```sh
+PYTHONPATH=src ROLE=worker uv run --locked python src/role.py
+```
+
+Optionally run the same Worker command in another terminal: automatic session allocation gives it a separate persistent session. For a fixed identity, add `WORKER_SESSION_ID=node-a` to one command and `WORKER_SESSION_ID=node-b` to the other. Do not reuse the same explicit ID concurrently. Keep these processes running; stop each with Ctrl+C when finished. Use the application `role.py` entry point rather than a bare `celery worker` command so Telegram sessions, heartbeat and shutdown cleanup are initialized correctly.
+
+Run all commands from the repository root so they load the same `.env` and use consistent relative database and session paths. The system environment takes precedence over `.env`, including the command-line `ROLE` assignments above. Reuse running Workers during testing; each newly allocated session needs an initial Telegram login, and any active FloodWait must be respected.
+
 ## Single-host test environment
 
 Install Docker and the Compose plugin. From the repository directory, after configuring `.env`:
