@@ -11,4 +11,4 @@ RUN apk add --no-cache ffmpeg aria2 libstdc++
 COPY --from=pybuilder /build/.venv /app/.venv
 COPY src /app
 ENV PATH="/app/.venv/bin:$PATH"
-CMD ["python", "main.py"]
+CMD ["python", "role.py"]

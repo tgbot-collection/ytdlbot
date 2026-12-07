@@ -1,0 +1,9 @@
+# Run on a remote host with a dedicated .env using authenticated private/TLS endpoints.
+services:
+  worker:
+    image: bennythink/ytdlbot
+    env_file: [.env]
+    environment:
+      ROLE: worker
+    restart: unless-stopped
+    stop_grace_period: 5m

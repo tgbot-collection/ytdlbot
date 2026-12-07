@@ -49,3 +49,9 @@
 ### 07 真实验收补充
 
 - 用户授权 chat `260260121`；同一 Phase 2 镜像启动两个独立容器，分别 runtime.start → get_chat → send_document（本地文本）→ runtime.stop。两个进程均输出 UPLOAD_OK / CLOSED，退出码 0。均使用 in_memory Session，无共享 session 文件及锁冲突。未测试实际 FloodWait，分支采用明确失败且不重试上传。
+
+### 08 实现及待验收
+
+- 同镜像 `role.py` 支持 bot/worker；单机 Compose 含两个角色、认证 Redis/MySQL，未映射服务端口，保留已有数据目录；远程 Compose 仅启动 Worker。README 记录 VPN/private/TLS、旧数据库用户迁移及停止宽限期要求。
+- `docker build -t ytdlbot-phase2-check .` 通过；`docker compose --env-file .env.example config --quiet` 和 `docker compose -f compose.worker.yml --env-file .env.example config --quiet` 通过；该镜像的两个独立容器已通过真实 Telegram Session 上传测试。
+- 未对已有数据库启动完整 Compose（避免将验收写入用户数据），未提供远程受保护网络端点，未完成单机全服务及远程 Worker 启动验收，08 保持未验收。当前阶段只完成 05–07，不能标记 Phase 2 完成。

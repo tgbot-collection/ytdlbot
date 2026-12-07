@@ -198,3 +198,32 @@ TF9peZjC2FYjU4xNMPg3uP4caYLJxtXeJS
 # License
 
 Apache License 2.0
+
+### Distributed roles
+
+Copy `.env.example` to `.env`, set Telegram credentials and matching database/Redis
+passwords, then run `docker compose up --build -d`. Scale downloads with
+`docker compose up -d --scale worker=2`. Both roles use the same image and `role.py`;
+Bot only publishes JSON, Worker downloads and uploads directly. Redis failure is
+reported to the user; submissions are not silently stored in fakeredis.
+
+On a remote host, use `docker compose -f compose.worker.yml up -d` with its own
+`.env`. Set `DB_DSN`, `CELERY_BROKER_URL` and `CACHE_REDIS_URL` to the shared,
+authenticated services over a VPN/private protected network or TLS (`rediss://`
+and database TLS options). Do not publish database/Redis ports to the Internet.
+Existing database volumes are retained; creating the application database/user
+via Compose only applies to a fresh volume. Provision that user on existing
+installations without deleting data. `REDIS_HOST` remains a cache-only legacy
+fallback; distributed deployments should use both URL settings explicitly.
+
+Each Worker uses Celery solo with one in-memory Kurigram session and one event
+loop. No session files are shared. Peer lookup happens before download; group
+access requires the bot to remain a member. Stop sends Celery a warm shutdown;
+the client and loop close after work finishes. Configure the stop grace period
+for your largest uploads. In-memory sessions log in again on restart.
+
+Tasks are acknowledged before execution and uploads have no automatic retry.
+A crash can lose a task; a Telegram upload timeout can leave delivery uncertain.
+Check the chat before resubmitting. Durable status/idempotency and quota
+transactions belong to Phase 3. Phase 1 task 04 isolation and resource limits
+remain unaccepted; these files do not establish download egress isolation.

@@ -2,46 +2,49 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command: [sh, -c, 'exec redis-server --requirepass "$${REDIS_PASSWORD}"']
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$${REDIS_PASSWORD}" redis-cli ping']
       interval: 10s
       timeout: 5s
       retries: 3
-    logging:
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   mysql:
     image: ubuntu/mysql:8.0-22.04_beta
-    restart: always
+    restart: unless-stopped
     volumes:
       - ./db_data:/var/lib/mysql
     environment:
-      MYSQL_ROOT_PASSWORD: "root"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ytdlbot
+      MYSQL_USER: ytdlbot
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: [CMD-SHELL, 'MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysqladmin ping -h localhost']
       interval: 10s
       timeout: 5s
       retries: 3
-    command:
-      - --default-authentication-plugin=mysql_native_password
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-      - --explicit_defaults_for_timestamp=1
-      - --max_allowed_packet=64M
-    logging:
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   ytdl:
     image: bennythink/ytdlbot
-    env_file:
-      - .env
-    restart: always
-    volumes:
-      - ./youtube-cookies.txt:/app/youtube-cookies.txt
+    build: .
+    env_file: [.env]
+    environment:
+      ROLE: bot
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+  worker:
+    image: bennythink/ytdlbot
+    build: .
+    env_file: [.env]
+    environment:
+      ROLE: worker
+    restart: unless-stopped
+    stop_grace_period: 5m
     depends_on:
       redis:
         condition: service_healthy
