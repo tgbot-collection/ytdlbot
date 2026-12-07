@@ -25,7 +25,7 @@
 
 ### 01 验收记录
 
-- Python 3.12：`uv sync --locked`、`ruff check`、`ruff format --check` 和 SQLite 文件配置下导入 `main` / `engine` 通过。Kurigram 2.2.28、yt-dlp 2026.12.6；容器构建未运行。Ruff 暂时忽略既存未使用及未定义名称等规则，避免扩大修复范围；后续应逐步清理。Python 3.14 的旧锁版本 Kurigram 导入失败，生产镜像使用 3.12。
+- Python 3.12：`uv sync --locked`、`ruff check`、`ruff format --check` 和 SQLite 文件配置下导入 `main` / `engine` 通过。Kurigram 2.2.28、yt-dlp 2026.12.6；`docker build -t ytdlbot-phase1-check .` 通过，镜像内以 SQLite 文件配置导入入口通过。Ruff 暂时忽略既存未使用及未定义名称等规则，避免扩大修复范围；后续应逐步清理。Python 3.14 的旧锁版本 Kurigram 导入失败，生产镜像使用 3.12。
 
 ### 02 验收记录
 
