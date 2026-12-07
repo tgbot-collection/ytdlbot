@@ -351,4 +351,6 @@ if __name__ == "__main__":
 By @BennyThink
     """
     print(banner)
+    from health import start_monitor
+    start_monitor("bot", lambda: app.is_connected)
     app.run()

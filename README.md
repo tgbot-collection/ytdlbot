@@ -219,3 +219,9 @@ remain unaccepted; these files do not establish download egress isolation.
 Image CI builds both `linux/amd64` and `linux/arm64`. A push to `master`
 publishes Docker Hub and GHCR tags `latest` and the full commit SHA; pull requests and manual
 runs build without publishing. Version tags do not trigger image publication.
+
+Compose health checks use a local role marker, the role's Telegram connection
+flag, and bounded Redis pings. Worker checks require its own queue heartbeat and
+initial Celery ready signal. These checks do not prove that the broker is
+actively delivering messages or that Telegram can complete an upload. A busy
+solo worker is not pinged through Celery, so health checks do not interrupt it.
