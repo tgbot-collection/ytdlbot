@@ -6,31 +6,47 @@ from types import SimpleNamespace
 from pyrogram import Client, enums
 from pyrogram.errors import FloodWait, FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid
 from config import APP_ID, APP_HASH, BOT_TOKEN
+from worker_session import WorkerSession
 
 _client = None
 _loop = None
+_session = None
 
 
 def start():
-    global _client, _loop
+    global _client, _loop, _session
     if _client is not None:
         return
-    _loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(_loop)
-    _client = Client("worker", APP_ID, APP_HASH, bot_token=BOT_TOKEN, in_memory=True, no_updates=True)
-    _client.start()
+    _session = WorkerSession()
+    try:
+        directory = _session.acquire()
+        _loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(_loop)
+        _client = Client("worker", APP_ID, APP_HASH, bot_token=BOT_TOKEN, workdir=str(directory), no_updates=True)
+        _client.start()
+    except BaseException:
+        stop()
+        raise
 
 
 def stop():
-    global _client, _loop
+    global _client, _loop, _session
     try:
         if _client:
-            _client.stop()
+            if _client.is_initialized:
+                _client.stop()
+            elif _client.is_connected:
+                _client.disconnect()
     finally:
         _client = None
-        if _loop:
-            _loop.close()
-            _loop = None
+        try:
+            if _loop:
+                _loop.close()
+                _loop = None
+        finally:
+            if _session:
+                _session.close()
+                _session = None
 
 
 class ProgressMessage:

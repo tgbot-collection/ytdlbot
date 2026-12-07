@@ -60,3 +60,9 @@
 
 - 用户要求改用 SQLite 并移除支付/额度、aria2/rclone、M3U8 开关、临时目录、浏览器 cookie 和 PO Token 配置。Compose 移除 MySQL 服务，Bot 持久化 SQLite，远程 Worker 使用任务内的用户设置。旧数据库未迁移或删除，历史支付/额度表列保留。此变更覆盖前文 MySQL/额度相关部署说明，08 仍待完整部署验收。
 - 13 项测试（含 SQLite 跨进程持久化）、Ruff、锁文件同步及两份 Compose 解析通过；未重新构建镜像或启动完整部署。
+
+### 07 持久化 Session 修订（2026-12-07）
+
+- 用户要求减少验收中重复登录；基线 `6f5fdd1`，沿用 Sol。Worker 改为独立磁盘 Session，Compose 使用本地持久卷和自动 slot 文件锁；可指定唯一 ID，重复占用拒绝启动。进程退出释放锁但保留会话，启动失败释放事件循环和会话锁。此修订覆盖前文内存 Session 设计，历史真实上传不能代替新版持久化登录验收。
+- `PYTHONPATH=src uv run --locked python -m unittest discover -s tests`：35 项通过；Ruff check、format check（49 文件）、两份 Compose config 和 git diff --check 通过。使用真实 Kurigram 本地 SQLite storage 验证关闭重开、slot 隔离、跨进程重复 ID 拒绝、失败清理及 ID 校验；未发起 Telegram 连接。
+- 真实授权重启复用、两个持久化 Worker 上传待限流结束后验收；不据此勾选其他阶段，04、08 风险保留。

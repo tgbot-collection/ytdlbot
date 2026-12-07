@@ -23,7 +23,13 @@ docker compose up -d --scale worker=2
 docker compose ps
 ```
 
-These commands start Redis, Bot and two solo Workers; each Worker has its own in-memory Telegram session. Credentials and network access to Telegram are required. The Bot stores settings in `./data/ytdlbot.sqlite`; Redis data is in the Compose volume. The Worker gets user settings in each task and does not use the Bot SQLite file. Health checks are limited: they do not prove that broker delivery or Telegram uploads work. To stop without deleting data, run `docker compose down` (do not add `-v`).
+These commands start Redis, Bot and two solo Workers; each Worker leases its own persistent Telegram session from the local `worker-sessions` volume. Credentials and network access to Telegram are required. The Bot stores settings in `./data/ytdlbot.sqlite`; Redis data is in the Compose volume. The Worker gets user settings in each task and does not use the Bot SQLite file. Health checks are limited: they do not prove that broker delivery or Telegram uploads work. To stop without deleting data, run `docker compose down` (do not add `-v`).
+
+Worker sessions survive container restarts, recreation, and `docker compose down` followed by `up`, provided the named volume is retained. Each process holds an exclusive file lock on its slot. Automatic slots belong to the local pool rather than container hostnames; a restarted instance may reuse another available session. Do not delete the volume with `down -v` or copy live sessions between hosts.
+
+For non-Compose runs, `WORKER_SESSION_DIR` defaults to `data/worker-sessions`. `WORKER_SESSION_ID=auto` allocates a reusable free slot. To fix an identity, set a unique ID such as `node-a`; two processes using the same ID in the same directory are rejected. Sessions require a local Linux/macOS filesystem with file locking; do not use network storage. Remote hosts retain their own local session volumes. Keep session files private, like credentials.
+
+Old in-memory sessions cannot be recovered after process exit. New slots require a first login: wait for any outstanding Telegram FloodWait before deploying, start only the required instances, and reuse them for later tests. Persistence reduces repeated authorization but does not bypass Telegram limits. This change leaves the Bot's existing `main` session in place.
 
 The optional, authenticated and read-only Flower UI runs only on localhost. Set `FLOWER_BASIC_AUTH` to a unique `user:password`, restart all Workers on the current image, then run `docker compose --profile monitoring up -d flower`. Remote control is disabled; queue and active-task inspection are unavailable. Use only on a trusted host.
 

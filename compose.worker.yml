@@ -5,6 +5,9 @@ services:
     env_file: [.env]
     environment:
       ROLE: worker
+      WORKER_SESSION_DIR: /sessions
+    volumes:
+      - worker-sessions:/sessions
     restart: unless-stopped
     healthcheck:
       test: [CMD, python, -m, health]
@@ -13,3 +16,6 @@ services:
       retries: 3
       start_period: 90s
     stop_grace_period: 5m
+
+volumes:
+  worker-sessions:

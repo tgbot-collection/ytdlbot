@@ -37,6 +37,9 @@ services:
     env_file: [.env]
     environment:
       ROLE: worker
+      WORKER_SESSION_DIR: /sessions
+    volumes:
+      - worker-sessions:/sessions
     restart: unless-stopped
     healthcheck:
       test: [CMD, python, -m, health]
@@ -65,3 +68,4 @@ services:
 
 volumes:
   redis-data:
+  worker-sessions:

@@ -40,3 +40,7 @@ URL 和重定向的应用层校验不能约束 DNS 重绑定、yt-dlp/FFmpeg 的
 ## 自用数据库结构（2026-12-07）
 
 新部署使用 `chat_settings` 按聊天 ID 保存画质与发送方式，Bot 启动时运行 Alembic 迁移。旧表不删除也不迁移；新设置从默认值开始。Redis 任务状态及缓存不变。
+
+## Worker 持久化 Session（任务 07 更新）
+
+Worker 使用本机 `worker-sessions` 命名卷；`WORKER_SESSION_ID=auto` 在卷中认领独立 slot，每个 slot 含独立 Kurigram Session，运行期间持有文件锁。容器重启或重建后认领空闲 slot 并复用磁盘会话；slot 不依赖容器 hostname。也可指定唯一 ID，重复占用时拒绝启动。仅支持本地 Linux/macOS 文件系统，禁止网络文件系统或跨主机复制复用会话。远程 Worker 各自保留本地卷。旧内存 Session 无法迁出，首次启用仍需登录；现有限流结束前不执行真实登录验收。Bot Session 本次不改动。

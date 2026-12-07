@@ -42,7 +42,11 @@ class Phase2(unittest.TestCase):
         import worker_runtime as runtime
 
         client = Mock()
-        with patch.object(runtime, "Client", return_value=client):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict("os.environ", WORKER_SESSION_DIR=directory, WORKER_SESSION_ID="auto"),
+            patch.object(runtime, "Client", return_value=client),
+        ):
             runtime.start()
             loop = runtime._loop
             runtime.start()
