@@ -24,7 +24,7 @@
 
 ## 本地进度记录（2026-12-07）
 
-- 13：提交 `77e2dcc`。`UV_CACHE_DIR=/tmp/ytdl-uv uv lock --check` 和两份 Compose 配置检查通过；双架构镜像及角色启动仍需最终代码构建验收。原计划 aria2 与用户精简要求冲突，按后者不恢复；仓库当前没有 Makefile 引用。CI 的 master push 发布 latest 和完整 SHA，PR/手动运行仅构建；旧 tag 自动远程升级改为手动触发。
+- 13：提交 `77e2dcc`。`UV_CACHE_DIR=/tmp/ytdl-uv uv lock --check` 和两份 Compose 配置检查通过；最终代码分别执行 `docker buildx build --builder desktop-linux --platform linux/amd64 --load -t ytdlbot-phase4:amd64 .` 和对应 arm64 构建成功；离线容器中 FFmpeg、Deno 和应用依赖导入通过。角色实际启动仍待验收。原计划 aria2 与用户精简要求冲突，按后者不恢复；仓库当前没有 Makefile 引用。CI 的 master push 发布 latest 和完整 SHA，PR/手动运行仅构建；旧 tag 自动远程升级改为手动触发。
 - 14：提交 `7e8d5a1`。本地模拟验证本 Worker 心跳、Redis 故障与过期标记；Compose 检查通过。真实 Bot/Worker healthy 和进程失效检测尚未在部署中验收；健康检查不能证明实际消费及上传。
 - 15：提交 `d2391d5`。本地 Flower HTTP 未认证返回 401、认证返回 200；本地 Redis、Celery 测试 Worker 和 Flower 观察到测试任务，API 中参数表示已脱敏。完整 Compose profile、队列展示和真实任务端到端脱敏尚待验收。为防 Flower 检查接口暴露原始参数，关闭 Celery 远程控制，因此队列和活跃任务检查不可用，需解决后才能完成 15。
 - 现有 04 的出口隔离、硬磁盘配额、完整作业总时限、日志脱敏，以及 08 精简后镜像、单机和受保护网络部署、远程 Redis 持久性仍未验收。看门狗不保证清理下载子进程。
