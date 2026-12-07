@@ -4,7 +4,7 @@ import asyncio
 import logging
 from types import SimpleNamespace
 from pyrogram import Client, enums
-from pyrogram.errors import FloodWait
+from pyrogram.errors import FloodWait, FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid
 from config import APP_ID, APP_HASH, BOT_TOKEN
 
 _client = None
@@ -59,7 +59,11 @@ class TrackedClient:
         def send(*args, **kwargs):
             if not self.state.transition({"running"}, "uploading"):
                 raise RuntimeError("Task cannot start another upload")
-            result = method(*args, **kwargs)
+            try:
+                result = method(*args, **kwargs)
+            except (FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid):
+                self.state.transition({"uploading"}, "running")
+                raise
             messages = result if isinstance(result, list) else [result]
             self.state.transition({"uploading"}, "uploading", message_ids=[m.id for m in messages])
             return result

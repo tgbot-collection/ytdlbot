@@ -1,5 +1,11 @@
 import tempfile
 import unittest
+import json
+import shutil
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -31,3 +37,70 @@ class CacheScope(unittest.TestCase):
         obj._upload(['file'], {'caption': obj._url, 'thumb': None})
         mapping = obj._redis.add_cache.call_args.args[1]
         self.assertNotIn('secret', str(mapping))
+
+    def test_invalid_file_id_is_evicted_and_downloaded_again(self):
+        from pyrogram.errors import FileIdInvalid
+
+        obj = self.downloader()
+        obj._redis.get_cache.return_value = {
+            'file_id': json.dumps(['expired']),
+            'meta': json.dumps({'caption': 'cached', 'media_types': ['document']}),
+        }
+        obj._upload = Mock(side_effect=FileIdInvalid())
+        obj._start = Mock()
+        obj.start()
+        obj._redis.r.delete.assert_called_once()
+        obj._start.assert_called_once()
+
+    def test_cached_album_preserves_media_types(self):
+        from pyrogram import types
+
+        obj = self.downloader()
+        obj._client = Mock()
+        obj.send_something(chat_id=1, files=['photo-id', 'video-id'], _type='document', cache=True,
+                           media_types=['photo', 'video'])
+        media = obj._client.send_media_group.call_args.args[1]
+        self.assertIsInstance(media[0], types.InputMediaPhoto)
+        self.assertIsInstance(media[1], types.InputMediaVideo)
+
+    @unittest.skipUnless(shutil.which('redis-server'), 'redis-server unavailable')
+    def test_concurrent_same_key_downloads_once(self):
+        import redis
+
+        with tempfile.TemporaryDirectory() as directory:
+            socket = str(Path(directory) / 'redis.sock')
+            process = subprocess.Popen(['redis-server', '--port', '0', '--unixsocket', socket,
+                                        '--save', '', '--appendonly', 'no'], stdout=subprocess.DEVNULL)
+            self.addCleanup(lambda: process.poll() is None and process.terminate())
+            try:
+                db = redis.Redis(unix_socket_path=socket, decode_responses=True)
+                for _ in range(100):
+                    try:
+                        db.ping()
+                        break
+                    except redis.ConnectionError:
+                        time.sleep(.02)
+                else:
+                    self.fail('Redis did not start')
+                downloads = []
+                objects = [self.downloader(), self.downloader()]
+                for obj in objects:
+                    obj._redis = SimpleNamespace(r=db, get_cache=db.hgetall)
+                    obj._upload = Mock()
+
+                    def download(obj=obj):
+                        downloads.append(1)
+                        time.sleep(.2)
+                        db.hset(obj._calc_video_key(), mapping={
+                            'file_id': json.dumps(['one']),
+                            'meta': json.dumps({'caption': 'cached', 'media_types': ['document']}),
+                        })
+
+                    obj._start = download
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    list(pool.map(lambda obj: obj.start(), objects))
+                self.assertEqual(len(downloads), 1)
+                self.assertEqual(sum(obj._upload.call_count for obj in objects), 1)
+            finally:
+                process.terminate()
+                process.wait(timeout=5)

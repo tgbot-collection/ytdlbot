@@ -60,7 +60,7 @@ class Regressions(unittest.TestCase):
         )
         direct.return_value.start.assert_called_once()
 
-    def test_album_is_not_cached_as_single_item(self):
+    def test_album_cache_contains_all_items(self):
         obj = object.__new__(DirectDownload)
         obj._tempdir = tempfile.TemporaryDirectory()
         obj._chat_id, obj._format, obj._url, obj._quality = 1, "document", "https://example.org", "high"
@@ -73,13 +73,18 @@ class Regressions(unittest.TestCase):
             ]
         )
         obj._upload(["one", "two"], {"caption": "caption", "thumb": None})
-        obj._redis.add_cache.assert_not_called()
+        import json
+        mapping = obj._redis.add_cache.call_args.args[1]
+        self.assertEqual(json.loads(mapping["file_id"]), ["one", "two"])
+        self.assertEqual(json.loads(mapping["meta"])["media_types"], ["document", "document"])
 
     def test_cleanup_on_failure(self):
         obj = object.__new__(DirectDownload)
         obj._tempdir = tempfile.TemporaryDirectory()
         path = obj._tempdir.name
         obj._from_user = 1
+        obj._redis = Mock()
+        obj._calc_video_key = Mock(return_value="key")
         with patch.object(obj, "_get_video_cache", side_effect=RuntimeError("fail")), self.assertRaises(RuntimeError):
             obj.start()
         self.assertFalse(Path(path).exists())
