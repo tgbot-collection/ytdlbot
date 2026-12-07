@@ -15,7 +15,7 @@
 ## 阶段进度
 
 - [x] 05 Downloader 解耦
-- [ ] 06 恢复 Celery + Redis
+- [x] 06 恢复 Celery + Redis
 - [ ] 07 Kurigram 生命周期
 - [ ] 08 部署模式
 
@@ -34,3 +34,14 @@
 ### 05 验收记录
 
 - 独立 `download.py` 定义 JSON 任务、下载结果及无 Telegram 对象的下载核心；generic/direct 适配器复用核心。JSON 往返、本地字节样本及临时目录清理通过，旧格式回退和下载回归通过。
+
+### 06 验收记录
+
+- Celery 5.6.3，JSON-only、downloads 队列、发布超时和明确错误，无 fakeredis 故障回退。使用本机 Redis 16399 端口及两个独立 solo Python 进程执行 10 个模拟任务，两进程均消费；发布 10 项耗时 0.05 秒。停止 Redis 后报 OperationalError，重启后提交成功。未使用真实媒体或 Telegram。
+- `uv sync --locked`、`PYTHONPATH=src .venv/bin/python -m unittest discover -s tests`（13 项）、`ruff check .`、`ruff format --check .` 通过。任务早确认、无上传自动重试，崩溃丢任务及不确定交付策略见 README，持久可靠性留 Phase 3。
+
+### 07 实现及待验收
+
+- 每个 solo Worker 独立内存 Session、独立事件循环；进程入口初始化，warm shutdown 后 finally 关闭。下载前 get_chat 解析 peer，FloodWait 明确失败，不自动重复上传。生命周期 mock 验收通过。
+- 缺少已确认的授权测试 chat ID，尚未执行两个 Worker 真实登录、发送文件、无 session 锁及连接退出检查，07 保持未验收。
+- 当前沿用环境模型 Sol；基线 188f301，未切换模型。已知风险仍包括任务 04 未验收及本阶段真实 Telegram/部署验证缺口。

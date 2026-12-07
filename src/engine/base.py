@@ -59,12 +59,16 @@ class BaseDownloader(ABC):
         if bot_msg.chat.type == enums.ChatType.GROUP or bot_msg.chat.type == enums.ChatType.SUPERGROUP:
             # if in group, we need to find out who send the message
             self._from_user = bot_msg.reply_to_message.from_user.id
+        if task := getattr(bot_msg, "task", None):
+            self._from_user = task.user_id
         self._id = bot_msg.id
         self._tempdir = tempfile.TemporaryDirectory(prefix="ytdl-")
         self._bot_msg: Types.Message = bot_msg
         self._redis = Redis()
         self._quality = get_quality_settings(self._chat_id)
         self._format = get_format_settings(self._chat_id)
+        if task := getattr(bot_msg, "task", None):
+            self._quality, self._format = task.quality, task.format
 
     def __del__(self):
         self._tempdir.cleanup()
