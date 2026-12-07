@@ -16,7 +16,7 @@
 
 - [x] 05 Downloader 解耦
 - [x] 06 恢复 Celery + Redis
-- [ ] 07 Kurigram 生命周期
+- [x] 07 Kurigram 生命周期
 - [ ] 08 部署模式
 
 ## 阶段验收
@@ -45,3 +45,7 @@
 - 每个 solo Worker 独立内存 Session、独立事件循环；进程入口初始化，warm shutdown 后 finally 关闭。下载前 get_chat 解析 peer，FloodWait 明确失败，不自动重复上传。生命周期 mock 验收通过。
 - 缺少已确认的授权测试 chat ID，尚未执行两个 Worker 真实登录、发送文件、无 session 锁及连接退出检查，07 保持未验收。
 - 当前沿用环境模型 Sol；基线 188f301，未切换模型。已知风险仍包括任务 04 未验收及本阶段真实 Telegram/部署验证缺口。
+
+### 07 真实验收补充
+
+- 用户授权 chat `260260121`；同一 Phase 2 镜像启动两个独立容器，分别 runtime.start → get_chat → send_document（本地文本）→ runtime.stop。两个进程均输出 UPLOAD_OK / CLOSED，退出码 0。均使用 in_memory Session，无共享 session 文件及锁冲突。未测试实际 FloodWait，分支采用明确失败且不重试上传。
