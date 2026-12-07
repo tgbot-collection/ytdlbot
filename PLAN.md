@@ -13,7 +13,7 @@
 | 1 | [基础整理](plans/phase-01-foundation.md) | Terra Medium | 01–04 | 进行中（04 未验收） |
 | 2 | [恢复分布式架构](plans/phase-02-distributed.md) | Sol（建议 Medium 或 High） | 05–08 | 进行中（05–07 已验收；08 待部署验收，04 风险保留） |
 | 3 | [调度与可靠性](plans/phase-03-reliability.md) | Sol（建议 Medium） | 09–12 | 已完成本地验收（04、08 部署风险保留） |
-| 4 | [构建与部署](plans/phase-04-deployment.md) | Terra Medium | 13–15 | 未开始 |
+| 4 | [构建与部署](plans/phase-04-deployment.md) | Terra Medium | 13–15 | 进行中（实现及部分本地验证；部署验收未完成） |
 | 5 | [收尾与发布](plans/phase-05-release.md) | Terra Medium；最终审查建议 Sol | 16–17 | 未开始 |
 
 ## 执行方式
