@@ -1,71 +1,45 @@
-"""Exercise real SQLite persistence across independent processes."""
-
+"""Exercise migrations and settings using independent SQLite processes."""
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 
 class SQLiteSettings(unittest.TestCase):
-    def test_concurrent_writes_and_rollback_preserve_legacy_data(self):
+    def test_migration_concurrent_writes_and_rollback(self):
         with tempfile.TemporaryDirectory() as directory:
-            env = dict(os.environ, DB_DSN=f"sqlite:///{directory}/settings.sqlite", PYTHONPATH="src")
-            setup = (
-                "from database.model import init_user, session_manager, User, Payment; "
-                "init_user(42); "
-                "s = session_manager(write=True); db = s.__enter__(); "
-                "u = db.query(User).filter_by(user_id=42).one(); u.free = 7; u.paid = 9; "
-                "db.add(Payment(user_id=u.id, method='legacy', amount=1, status='completed')); "
-                "s.__exit__(None, None, None)"
-            )
-            subprocess.run([sys.executable, "-c", setup], env=env, check=True, capture_output=True)
-            script = (
-                "from database.model import init_user, set_user_settings; "
-                "init_user(42); set_user_settings(42, 'format', 'audio')"
-            )
+            path = f"{directory}/settings.sqlite"
+            env = dict(os.environ, DB_DSN=f"sqlite:///{path}", PYTHONPATH="src")
+            def run(code):
+                subprocess.run([sys.executable, "-c", code], env=env, check=True, capture_output=True)
+            run("from database.model import migrate; migrate(); migrate()")
+            with sqlite3.connect(path) as db:
+                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                self.assertEqual(tables, {"chat_settings", "alembic_version"})
+            script = "from database.model import set_user_settings; set_user_settings(42, 'format', 'audio')"
             processes = [subprocess.Popen([sys.executable, "-c", script], env=env) for _ in range(6)]
             for process in processes:
                 self.assertEqual(process.wait(timeout=30), 0)
-            verify = """
-from database.model import session_manager, User, Setting, Payment
+            run("""
+from database.model import session_manager, Setting, get_format_settings, get_quality_settings, set_user_settings
+assert get_format_settings(42) == 'audio' and get_quality_settings(42) == 'high'
+assert get_format_settings(99) == 'video'
 try:
     with session_manager(write=True) as db:
-        db.query(User).filter_by(user_id=42).one().free = 100
+        db.get(Setting, 42).quality = 'low'
         raise RuntimeError('rollback')
 except RuntimeError:
     pass
-with session_manager() as db:
-    user = db.query(User).filter_by(user_id=42).one()
-    assert (user.free, user.paid) == (7, 9)
-    assert db.query(Payment).filter_by(user_id=user.id, method='legacy').count() == 1
-    settings = db.query(Setting).filter_by(user_id=user.id).all()
-    assert len(settings) == 1 and settings[0].format == 'audio'
-"""
-            subprocess.run([sys.executable, "-c", verify], env=env, check=True, capture_output=True)
-
-    def test_settings_survive_restart(self):
-        with tempfile.TemporaryDirectory() as directory:
-            env = dict(os.environ, DB_DSN=f"sqlite:///{directory}/settings.sqlite", PYTHONPATH="src")
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-c",
-                    "from database.model import init_user, set_user_settings; "
-                    "init_user(42); set_user_settings(42, 'format', 'audio')",
-                ],
-                env=env,
-                check=True,
-                capture_output=True,
-            )
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-c",
-                    "from database.model import get_format_settings; assert get_format_settings(42) == 'audio'",
-                ],
-                env=env,
-                check=True,
-                capture_output=True,
-            )
+assert get_quality_settings(42) == 'high'
+try:
+    set_user_settings(42, 'quality', 'custom')
+    raise AssertionError('invalid setting accepted')
+except ValueError:
+    pass
+""")
+            with sqlite3.connect(path) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM chat_settings").fetchone()[0], 1)
+                with self.assertRaises(sqlite3.IntegrityError):
+                    db.execute("UPDATE chat_settings SET quality='custom'")

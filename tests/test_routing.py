@@ -25,7 +25,9 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(queue_for("direct"), "direct")
             self.assertEqual(worker_queues(), ["direct", "generic"])
 
-    def test_submit_routes_and_reports_unavailable(self):
+    @patch("database.model.get_format_settings", return_value="video")
+    @patch("database.model.get_quality_settings", return_value="high")
+    def test_submit_routes_and_reports_unavailable(self, _quality, _format):
         from queue_tasks import submit
 
         message = Mock()

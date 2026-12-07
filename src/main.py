@@ -38,7 +38,7 @@ validate_config()
 from database.model import (
     get_format_settings,
     get_quality_settings,
-    init_user,
+    migrate,
     set_user_settings,
 )
 from engine import direct_entrance, youtube_entrance, special_download_entrance
@@ -94,7 +94,6 @@ def private_use(func):
 @app.on_message(filters.command(["start"]))
 def start_handler(client: Client, message: types.Message):
     from_id = message.chat.id
-    init_user(from_id)
     logging.info("%s welcome to youtube-dl bot!", message.from_user.id)
     client.send_chat_action(from_id, enums.ChatAction.TYPING)
     client.send_message(
@@ -107,7 +106,6 @@ def start_handler(client: Client, message: types.Message):
 @app.on_message(filters.command(["help"]))
 def help_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     client.send_message(chat_id, BotText.help, disable_web_page_preview=True)
 
@@ -115,7 +113,6 @@ def help_handler(client: Client, message: types.Message):
 @app.on_message(filters.command(["about"]))
 def about_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     client.send_message(chat_id, BotText.about)
 
@@ -123,7 +120,6 @@ def about_handler(client: Client, message: types.Message):
 @app.on_message(filters.command(["ping"]))
 def ping_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
 
     def send_message_and_measure_ping():
@@ -147,7 +143,6 @@ def ping_handler(client: Client, message: types.Message):
 @app.on_message(filters.command(["stats"]))
 def stats_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     cpu_usage = psutil.cpu_percent()
     total, used, free, disk = psutil.disk_usage("/")
@@ -198,7 +193,6 @@ def stats_handler(client: Client, message: types.Message):
 @app.on_message(filters.command(["settings"]))
 def settings_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     markup = types.InlineKeyboardMarkup(
         [
@@ -224,7 +218,6 @@ def settings_handler(client: Client, message: types.Message):
 @private_use
 def direct_download(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     message_text = message.text
     url, new_name = extract_url_and_name(message_text)
@@ -245,7 +238,6 @@ def direct_download(client: Client, message: types.Message):
 @private_use
 def spdl_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     message_text = message.text
     url, new_name = extract_url_and_name(message_text)
@@ -266,7 +258,6 @@ def spdl_handler(client: Client, message: types.Message):
 @private_use
 def ytdl_handler(client: Client, message: types.Message):
     # for group only
-    init_user(message.from_user.id)
     client.send_chat_action(message.chat.id, enums.ChatAction.TYPING)
     message_text = message.text
     url, new_name = extract_url_and_name(message_text)
@@ -296,7 +287,6 @@ def check_link(url: str):
 @private_use
 def download_handler(client: Client, message: types.Message):
     chat_id = message.from_user.id
-    init_user(chat_id)
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
     url = message.text
 
@@ -341,6 +331,7 @@ def quality_callback(client: Client, callback_query: types.CallbackQuery):
 
 
 if __name__ == "__main__":
+    migrate()
     botStartTime = time.time()
     banner = """
 ▌ ▌         ▀▛▘     ▌       ▛▀▖              ▜            ▌

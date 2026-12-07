@@ -24,6 +24,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "celery[redis]>=5.5,<6",
     "flower>=2.0,<3",
+    "alembic>=1.15,<2",
 ]
 requires-python = ">3.11"
 readme = "README.md"

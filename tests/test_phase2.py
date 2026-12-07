@@ -27,7 +27,9 @@ class Phase2(unittest.TestCase):
             engine.close()
         self.assertFalse(Path(directory).exists())
 
-    def test_producer_failure_is_explicit(self):
+    @patch("database.model.get_format_settings", return_value="video")
+    @patch("database.model.get_quality_settings", return_value="high")
+    def test_producer_failure_is_explicit(self, _quality, _format):
         from queue_tasks import submit
 
         message = Mock()
