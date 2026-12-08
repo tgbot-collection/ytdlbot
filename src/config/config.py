@@ -25,6 +25,13 @@ def get_env(name: str, default=None):
 
 
 # general settings
+DEMO_MODE = get_env("DEMO_MODE", False)
+DAILY_DOWNLOAD_LIMIT = get_env("DAILY_DOWNLOAD_LIMIT", 3)
+if not isinstance(DEMO_MODE, bool):
+    raise ValueError("DEMO_MODE must be true or false")
+if DEMO_MODE and (type(DAILY_DOWNLOAD_LIMIT) is not int or DAILY_DOWNLOAD_LIMIT < 1):
+    raise ValueError("DAILY_DOWNLOAD_LIMIT must be a positive integer")
+
 WORKERS: int = get_env("WORKERS", 100)
 APP_ID: int = get_env("APP_ID")
 APP_HASH = get_env("APP_HASH")

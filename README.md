@@ -140,3 +140,13 @@ The Bot also updates its default Telegram command menu automatically after login
 startup, with English descriptions. No manual BotFather command setup is required. A menu update
 failure is logged and does not prevent downloads; the next startup attempts the update again.
 Existing chat-specific or language-specific command menus take precedence over this default menu.
+
+## Demo download limit
+
+Set `DEMO_MODE=true` and `DAILY_DOWNLOAD_LIMIT=3` in `.env` on all Bot/Worker nodes (restart after changes). With `DEMO_MODE=false` (the code default), quota Redis operations are skipped. The example configuration enables demo mode.
+
+Each initiating user can receive at most three successful non-cached download requests per UTC day. An album counts once. Cached deliveries remain available at the limit and do not consume quota; invalid cached references fall back to a normal charged delivery. Download failures consume no quota. Admission occurs immediately before media upload, so a request may download locally before being refused.
+
+Workers use one atomic Redis Lua script against shared `TASK_REDIS_URL` (fallback `CACHE_REDIS_URL`) to reserve slots, commit confirmed deliveries and release definite failures. Redis server time determines the UTC day, resetting successful counts at 00:00; outstanding uploads still reserve capacity across midnight and count on the day delivery is confirmed. Every Worker must use identical demo settings and shared durable, non-evicting Redis. Redis failures prevent new non-cached uploads.
+
+An unknown upload outcome (network timeout, process crash, or failure to record a successful send) retains its reservation to avoid exceeding the limit. It is not counted as a confirmed success, but requires manual reconciliation against Telegram and task state. Reservations are stored in `ytdl:demo:quota:<user_id>` as `task:<task_id>` fields plus a `pending` counter; never clear them while a Worker may still deliver. Telegram delivery and Redis cannot form a single atomic transaction.

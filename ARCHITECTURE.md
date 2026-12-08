@@ -64,3 +64,9 @@ Worker 在 Telegram 返回媒体消息后，提取各媒体的 `file_size`，通
 ## Bot command menu（任务 20，2026-12-08）
 
 `main.py` 在 Bot 成功登录后、进入 idle 前，通过当前 Kurigram Client 的 `set_bot_commands` 同步英文默认菜单；命令包括 start/help/settings/usage/direct/spdl/ytdl/stats/ping/about。每次 Bot 启动覆盖默认 scope、默认 language_code 的菜单，无需手动在 BotFather 设置。Worker 不执行同步。失败只记录异常类型、不阻止 Bot 服务，下次启动重新同步。已有特定聊天或语言的专属菜单仍按 Telegram 优先级覆盖默认菜单，不自动清除这些自定义配置。
+
+## Demo quota（任务 21，2026-12-08）
+
+`DEMO_MODE=true` 启用 `DAILY_DOWNLOAD_LIMIT`（默认 3），false 时跳过额度 Redis 操作。与个人 usage 独立，按发起用户及 UTC 日期统计非缓存成功交付，相册一次；缓存命中免费，失效回退收费。在 TrackedClient 的非缓存上传前，通过共享任务 Redis 的 Lua 脚本原子检查成功数 + 在途预占，再预占；确认交付结算，明确 Telegram 拒绝释放。下载阶段失败尚未预占。Redis TIME 决定 UTC 日界，成功数跨日归零，在途预占跨日保留，成功计入交付确认日。额度已满仍可命中缓存，但未命中请求可能先下载再被拒绝上传。
+
+网络超时、Worker 崩溃或 Redis 结算失败保留预占，须核对聊天及任务状态后人工处理，禁止自动到期放行不确定交付。键为 `ytdl:demo:quota:<user_id>`，含 day/success/pending 和 task:<task_id>；无预占时于下个 UTC 零点过期，有预占时持久保留。所有 Worker 必须使用相同配置及共享、持久、不可淘汰的任务 Redis。不能保证 Telegram 与 Redis 的跨系统原子提交。

@@ -6,9 +6,10 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
 from pyrogram import Client, enums
-from pyrogram.errors import FloodWait, FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid
+from pyrogram.errors import RPCError, FloodWait, FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid
 from config import APP_ID, APP_HASH, BOT_TOKEN
 from worker_session import WorkerSession
+from demo_quota import DEMO_MODE, DemoQuota, DailyLimitReached
 
 _client = None
 _loop = None
@@ -120,13 +121,26 @@ class TrackedClient:
             return method
 
         def send(*args, **kwargs):
+            quota = DemoQuota(self.task) if DEMO_MODE and self.task and not self.usage_cached else None
+            if quota:
+                quota.reserve()
             if not self.state.transition({"running"}, "uploading"):
+                if quota:
+                    quota.release()
                 raise RuntimeError("Task cannot start another upload")
             try:
                 result = method(*args, **kwargs)
             except (FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid):
+                if quota:
+                    quota.release()
                 self.state.transition({"uploading"}, "running")
                 raise
+            except RPCError:
+                if quota:
+                    quota.release()
+                raise
+            if quota:
+                quota.commit()
             messages = result if isinstance(result, list) else [result]
             usage = None
             if self.task is not None:
@@ -188,6 +202,9 @@ def deliver(task, state=None):
         downloader._from_user = task.user_id
         downloader._quality, downloader._format = task.quality, task.format
         downloader.start()
+    except DailyLimitReached:
+        message.edit_text("Daily download limit reached or slots in use. Resets at 00:00 UTC; cached files remain available.")
+        raise
     except FloodWait as exc:
         logging.warning("Worker FloodWait: %s seconds; task not retried", exc.value)
         message.edit_text("❌ Telegram rate limit. Please try later.")
