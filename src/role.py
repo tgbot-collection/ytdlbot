@@ -1,14 +1,26 @@
 """Same image, explicit bot or solo worker role."""
 
+import argparse
 import os
 import runpy
 import threading
 from config import validate_config
 
 
-def main():
+def parse_role(argv=None):
+    parser = argparse.ArgumentParser(description="Run the Telegram Bot or a solo Celery Worker.")
+    parser.add_argument("--role", choices=("bot", "worker"), help="Process role (overrides ROLE; default: bot)")
+    args = parser.parse_args(argv)
+    role = args.role if args.role is not None else os.environ.get("ROLE", "bot")
+    if role not in {"bot", "worker"}:
+        parser.error("ROLE must be bot or worker")
+    return role
+
+
+def main(argv=None):
+    role = parse_role(argv)
+    os.environ["ROLE"] = role
     validate_config()
-    role = os.environ.get("ROLE", "bot")
     if role == "bot":
         runpy.run_module("main", run_name="__main__")
     elif role == "worker":

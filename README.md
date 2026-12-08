@@ -43,18 +43,18 @@ uv sync --locked
 In terminal 1, start the Bot:
 
 ```sh
-PYTHONPATH=src ROLE=bot uv run --locked python src/role.py
+uv run --locked python src/role.py --role bot
 ```
 
 In terminal 2, start one solo Worker:
 
 ```sh
-PYTHONPATH=src ROLE=worker uv run --locked python src/role.py
+uv run --locked python src/role.py --role worker
 ```
 
 Optionally run the same Worker command in another terminal: automatic session allocation gives it a separate persistent session. For a fixed identity, add `WORKER_SESSION_ID=node-a` to one command and `WORKER_SESSION_ID=node-b` to the other. Do not reuse the same explicit ID concurrently. Keep these processes running; stop each with Ctrl+C when finished. Use the application `role.py` entry point rather than a bare `celery worker` command so Telegram sessions, heartbeat and shutdown cleanup are initialized correctly.
 
-Run all commands from the repository root so they load the same `.env` and use consistent relative database and session paths. The system environment takes precedence over `.env`, including the command-line `ROLE` assignments above. Reuse running Workers during testing; each newly allocated session needs an initial Telegram login, and any active FloodWait must be respected.
+Run all commands from the repository root so they load the same `.env` and use consistent relative database and session paths. Role selection supports both command-line arguments and environment variables: `--role` takes precedence over `ROLE` (system environment, then `.env`), and the default is `bot`. For example, `ROLE=worker uv run --locked python src/role.py` is still supported. Use `uv run --locked python src/role.py --help` to see usage without logging in. With dependencies already installed in your active Python environment, `python src/role.py --role worker` also works; no `PYTHONPATH` assignment is needed for this script entry point. `src/main.py` remains the Bot-only legacy entry point; use `src/role.py` for role selection. Reuse running Workers during testing; each newly allocated session needs an initial Telegram login, and any active FloodWait must be respected.
 
 ## Single-host test environment
 
