@@ -1,7 +1,8 @@
-"""One client and event loop per solo worker process; uploads stay on this node."""
+"""One Kurigram client and event loop per worker process."""
 
 import asyncio
 import logging
+from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
 from pyrogram import Client, enums
 from pyrogram.errors import FloodWait, FileIdInvalid, FileReferenceEmpty, FileReferenceExpired, FileReferenceInvalid
@@ -11,42 +12,79 @@ from worker_session import WorkerSession
 _client = None
 _loop = None
 _session = None
+_executor = None
+_runner = None
+_ready = None
+_shutdown = None
+
+
+def _run_client(directory, ready, shutdown):
+    async def lifecycle():
+        global _client, _loop
+        _loop = asyncio.get_running_loop()
+        client = Client("worker", APP_ID, APP_HASH, bot_token=BOT_TOKEN, workdir=str(directory), no_updates=True)
+        try:
+            await client.start()
+            _client = client
+            ready.set_result(_loop)
+            await shutdown.wait()
+        finally:
+            _client = None
+            if client.is_initialized:
+                await client.stop()
+            elif client.is_connected:
+                await client.disconnect()
+
+    try:
+        asyncio.run(lifecycle())
+    except BaseException as exc:
+        if ready.done():
+            raise
+        ready.set_exception(exc)
 
 
 def start():
-    global _client, _loop, _session
-    if _client is not None:
+    global _session, _executor, _runner, _ready, _shutdown
+    if _runner is not None:
         return
     _session = WorkerSession()
     try:
         directory = _session.acquire()
-        _loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(_loop)
-        _client = Client("worker", APP_ID, APP_HASH, bot_token=BOT_TOKEN, workdir=str(directory), no_updates=True)
-        _client.start()
+        _ready = Future()
+        _shutdown = asyncio.Event()
+        _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="telegram")
+        # Kurigram's synchronous methods submit calls to the loop recorded by start().
+        _runner = _executor.submit(_run_client, directory, _ready, _shutdown)
+        _ready.result()
     except BaseException:
         stop()
         raise
 
 
 def stop():
-    global _client, _loop, _session
+    global _loop, _session, _executor, _runner, _ready, _shutdown
     try:
-        if _client:
-            if _client.is_initialized:
-                _client.stop()
-            elif _client.is_connected:
-                _client.disconnect()
+        if _runner is not None:
+            # This also handles a stop request while authorization is still starting.
+            shutdown = _shutdown
+
+            def signal_shutdown(ready):
+                if ready.exception() is None:
+                    ready.result().call_soon_threadsafe(shutdown.set)
+
+            _ready.add_done_callback(signal_shutdown)
+            _runner.result()
     finally:
-        _client = None
-        try:
-            if _loop:
-                _loop.close()
-                _loop = None
-        finally:
-            if _session:
-                _session.close()
-                _session = None
+        if _executor is not None:
+            _executor.shutdown()
+        if _session is not None:
+            _session.close()
+        _loop = _session = _executor = _runner = _ready = _shutdown = None
+
+
+def connected():
+    client = _client
+    return client is not None and client.is_connected
 
 
 class ProgressMessage:
@@ -103,7 +141,7 @@ def deliver(task, state=None):
     from urllib.parse import urlparse
 
     if _client is None:
-        raise RuntimeError("Use the worker role with the solo pool")
+        raise RuntimeError("Worker Telegram client has not started")
     message = ProgressMessage(task)
     client = TrackedClient(_client, state) if state else _client
     validate_url(task.url)

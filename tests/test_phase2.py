@@ -1,8 +1,12 @@
+import asyncio
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
+from pyrogram import Client, enums
+from pyrogram.raw.types import InputPeerUser
 from download import DownloadEngine, DownloadTask
 
 
@@ -38,20 +42,54 @@ class Phase2(unittest.TestCase):
             self.assertIsNone(submit(message, self.task().url, "direct"))
         message.edit_text.assert_called_once()
 
-    def test_worker_owns_client_and_loop(self):
+    def test_worker_threads_share_one_running_client_loop(self):
         import worker_runtime as runtime
 
-        client = Mock()
+        calls = []
+        started = []
+        stopped = []
+
+        async def start(client):
+            started.append(client)
+            client._loop = asyncio.get_running_loop()
+            client.is_connected = client.is_initialized = True
+            client.both_started = asyncio.Event()
+
+        async def resolve_peer(client, chat):
+            return InputPeerUser(user_id=chat, access_hash=0)
+
+        async def invoke(client, request, **kwargs):
+            calls.append((client, asyncio.get_running_loop()))
+            if len(calls) == 2:
+                client.both_started.set()
+            await asyncio.wait_for(client.both_started.wait(), timeout=5)
+            return request.peer.user_id
+
+        async def stop(client):
+            stopped.append(client)
+            self.assertIs(asyncio.get_running_loop(), client._loop)
+
         with (
             tempfile.TemporaryDirectory() as directory,
             patch.dict("os.environ", WORKER_SESSION_DIR=directory, WORKER_SESSION_ID="auto"),
-            patch.object(runtime, "Client", return_value=client),
+            patch.object(Client, "start", new=start),
+            patch.object(Client, "stop", new=stop),
+            patch.object(Client, "resolve_peer", new=resolve_peer),
+            patch.object(Client, "invoke", new=invoke),
         ):
             runtime.start()
-            loop = runtime._loop
-            runtime.start()
-            client.start.assert_called_once()
-            runtime.stop()
-            client.stop.assert_called_once()
+            client, loop = runtime._client, runtime._loop
+            try:
+                runtime.start()
+                with ThreadPoolExecutor(max_workers=2) as threads:
+                    results = [
+                        threads.submit(client.send_chat_action, chat, enums.ChatAction.TYPING) for chat in (1, 2)
+                    ]
+                    self.assertEqual([result.result(timeout=10) for result in results], [1, 2])
+                self.assertEqual(calls, [(client, loop)] * 2)
+            finally:
+                runtime.stop()
+            self.assertEqual(started, [client])
+            self.assertEqual(stopped, [client])
             self.assertTrue(loop.is_closed())
             self.assertIsNone(runtime._client)

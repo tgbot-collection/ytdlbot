@@ -43,20 +43,24 @@ uv sync --locked
 In terminal 1, start the Bot:
 
 ```sh
-uv run --locked python src/main.py --mode bot
+make bot
 ```
 
-In terminal 2, start one solo Worker:
+In terminal 2, start a Worker:
 
 ```sh
-uv run --locked python src/main.py --mode worker
+make worker
 ```
 
-The only entry point is `src/main.py`; Bot handlers and mode selection are defined there. Use `python src/main.py --help` for usage. With dependencies already installed, no uv prefix or PYTHONPATH assignment is necessary.
+To run Flower locally, run `make flower` in a third terminal and visit http://127.0.0.1:5555. Authentication is optional; set `FLOWER_BASIC_AUTH=user:password` in `.env` to enable it. Flower uses the same Redis broker as the Worker and runs in read-only mode.
+
+The Bot and Worker entry point is `src/main.py`; Bot handlers and mode selection are defined there. Use `python src/main.py --help` for usage. With dependencies already installed, no uv prefix or PYTHONPATH assignment is necessary.
 
 Mode selection supports both CLI and environment configuration: `--mode` overrides `MODE` (system environment, then `.env`), and the default is `bot`. `ROLE` remains a fallback only for older environment configurations. The old `--role` and `--session-name` command-line flags have been removed.
 
 Session names are inferred from the mode: Bot uses `bot.session`; each Worker uses `worker.session` inside a separate persistent slot directory. Starting more Workers with the same command automatically allocates separate slots, so same filenames do not share a SQLite database. No session-name parameter is needed. A duplicate Bot instance is rejected by a file lock rather than opening the same session concurrently.
+
+Each Worker uses the Celery `threads` pool with `WORKER_CONCURRENCY=2` by default. Its task threads share one Kurigram client and one persistent Telegram session. Kurigram still limits file transfers independently. Set `WORKER_CONCURRENCY=1` to run one task at a time.
 
 Run all commands from the repository root to load the same `.env` and use consistent relative database/session paths. Keep the processes running and stop each with Ctrl+C. Reuse authorized Workers during tests and respect any active FloodWait. The Bot previously used `main.session`; switching to the new `bot` name requires an initial login unless you migrate the old file while all its users are stopped. Do not rename or copy a live session.
 
@@ -71,7 +75,7 @@ docker compose up -d --scale worker=2
 docker compose ps
 ```
 
-These commands start Redis, Bot and two solo Workers; each Worker leases its own persistent Telegram session from the local `worker-sessions` volume. Credentials and network access to Telegram are required. The Bot stores settings in `./data/ytdlbot.sqlite`; Redis data is in the Compose volume. The Worker gets user settings in each task and does not use the Bot SQLite file. Health checks are limited: they do not prove that broker delivery or Telegram uploads work. To stop without deleting data, run `docker compose down` (do not add `-v`).
+These commands start Redis, Bot and two Workers; each Worker leases its own persistent Telegram session from the local `worker-sessions` volume. Credentials and network access to Telegram are required. The Bot stores settings in `./data/ytdlbot.sqlite`; Redis data is in the Compose volume. The Worker gets user settings in each task and does not use the Bot SQLite file. Health checks are limited: they do not prove that broker delivery or Telegram uploads work. To stop without deleting data, run `docker compose down` (do not add `-v`).
 
 Worker sessions survive container restarts, recreation, and `docker compose down` followed by `up`, provided the named volume is retained. Each process holds an exclusive file lock on its slot. Automatic slots belong to the local pool rather than container hostnames; a restarted instance may reuse another available session. Do not delete the volume with `down -v` or copy live sessions between hosts.
 
@@ -79,7 +83,7 @@ For non-Compose runs, `WORKER_SESSION_DIR` defaults to `data/worker-sessions`. `
 
 Old in-memory sessions cannot be recovered after process exit. New slots require a first login: wait for any outstanding Telegram FloodWait before deploying, start only the required instances, and reuse them for later tests. Persistence reduces repeated authorization but does not bypass Telegram limits. The Bot now uses the mode-derived name `bot`; existing `main.session` files are not automatically moved.
 
-The optional, authenticated and read-only Flower UI runs only on localhost. Set `FLOWER_BASIC_AUTH` to a unique `user:password`, restart all Workers on the current image, then run `docker compose --profile monitoring up -d flower`. Remote control is disabled; queue and active-task inspection are unavailable. Use only on a trusted host.
+The optional, read-only Flower UI runs only on localhost. Set `FLOWER_BASIC_AUTH` to a unique `user:password` if authentication is desired, restart all Workers on the current image, then run `docker compose --profile monitoring up -d flower`. With authentication unset, anyone with local access can open Flower. Remote control is disabled; queue and active-task inspection are unavailable. Use only on a trusted host.
 
 ## Remote Workers
 
@@ -99,7 +103,7 @@ Point `CELERY_BROKER_URL`, `CACHE_REDIS_URL`, and `TASK_REDIS_URL` on all hosts 
 3. Update the checkout/image and configuration, then start the test environment above and verify settings and delivery with local media or an authorized test resource. Do not use YouTube success as the acceptance criterion. Do not delete the old database or backups.
 4. If rollback is needed, stop all roles, restore the matching previous image and consistent data backups, and start the prior deployment using its own configuration. Restoring Redis to an earlier point can lose task claims and cause duplicate delivery; reconcile all affected tasks and chats before processing resumes. Verify compatibility before using a newer SQLite database with an older version; restoring its matching backup is safer.
 
-Task state is shared in Redis. Query it with `docker compose exec worker python -m task_state TASK_ID`. A stale running/uploading task may be displayed as uncertain; this does not modify it. Check the Worker and destination chat before any manual retry. The watchdog stops the Worker process but may leave downloader subprocesses alive.
+Task state is shared in Redis. Query it with `docker compose exec worker python -m task_state TASK_ID`. A stale running/uploading task may be displayed as uncertain; this does not modify it. Check the Worker and destination chat before any manual retry. If any task exceeds `TASK_MAX_SECONDS`, the watchdog stops the Worker process, interrupting all its in-flight tasks. Downloader subprocesses may survive.
 
 ## Local checks
 

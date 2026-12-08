@@ -75,11 +75,14 @@ class ModeCLI(unittest.TestCase):
             patch("health.start_monitor"),
             patch("queue_tasks.celery_app.worker_main") as worker,
         ):
+            os.environ.pop("WORKER_CONCURRENCY", None)
             main(["--mode", "worker"])
             self.assertEqual(os.environ["MODE"], "worker")
             bot.assert_not_called()
             create.assert_not_called()
             start.assert_called_once()
-            worker.assert_called_once()
+            args = worker.call_args.args[0]
+            self.assertIn("--pool=threads", args)
+            self.assertIn("--concurrency=2", args)
             stop.assert_called_once()
             heartbeat.return_value.stop.assert_called_once()

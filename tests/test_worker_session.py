@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from pyrogram import Client
 from worker_session import WorkerSession
@@ -79,7 +79,7 @@ class WorkerSessions(unittest.TestCase):
         import worker_runtime as runtime
 
         client = Mock(is_initialized=False, is_connected=False)
-        client.start.side_effect = RuntimeError("offline failure")
+        client.start = AsyncMock(side_effect=RuntimeError("offline failure"))
         with (
             tempfile.TemporaryDirectory() as root,
             patch.dict(os.environ, WORKER_SESSION_DIR=root, WORKER_SESSION_ID="node-a"),
@@ -116,7 +116,7 @@ class WorkerSessions(unittest.TestCase):
             for legacy in (False, True):
                 if legacy:
                     (Path(root) / "node-a" / "worker.session").touch()
-                client = Mock()
+                client = Mock(start=AsyncMock(), stop=AsyncMock())
                 with patch.object(runtime, "Client", return_value=client) as factory:
                     try:
                         runtime.start()

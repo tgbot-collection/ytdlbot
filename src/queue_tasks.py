@@ -81,6 +81,7 @@ def execute(payload):
     if timeout < 1 or timeout >= 7200:
         state.transition({"running"}, "failed")
         raise ValueError("TASK_MAX_SECONDS must be between 1 and 7199")
+    # A stuck thread cannot be terminated on its own. Preserve the process watchdog.
     watchdog = threading.Timer(timeout, os._exit, args=(124,))
     watchdog.daemon = True
     watchdog.start()

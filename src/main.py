@@ -28,7 +28,7 @@ from config import (
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Run the Telegram Bot or a solo Celery Worker.")
+    parser = argparse.ArgumentParser(description="Run the Telegram Bot or a Celery Worker.")
     parser.add_argument("--mode", choices=("bot", "worker"), help="Run mode (overrides MODE; default: bot)")
     args = parser.parse_args(argv)
     args.mode = args.mode if args.mode is not None else os.environ.get("MODE", os.environ.get("ROLE", "bot"))
@@ -352,11 +352,17 @@ def main(argv=None):
         run_bot()
     else:
         from queue_tasks import celery_app
-        from worker_runtime import start, stop
+        from worker_runtime import connected, start, stop
         from routing import Heartbeat, worker_queues
         from celery.signals import worker_ready, worker_shutdown
         from health import start_monitor
-        import worker_runtime
+
+        try:
+            concurrency = int(os.environ.get("WORKER_CONCURRENCY", "10"))
+            if concurrency < 1:
+                raise ValueError
+        except ValueError:
+            raise SystemExit("WORKER_CONCURRENCY must be a positive integer") from None
 
         ready = threading.Event()
         worker_ready.connect(lambda **kwargs: ready.set(), weak=False)
@@ -368,20 +374,24 @@ def main(argv=None):
             heartbeat.start()
             start_monitor(
                 "worker",
-                lambda: (
-                    ready.is_set()
-                    and heartbeat.thread.is_alive()
-                    and worker_runtime._client is not None
-                    and worker_runtime._client.is_connected
-                ),
+                lambda: ready.is_set() and heartbeat.thread.is_alive() and connected(),
                 heartbeat,
             )
             celery_app.worker_main(
-                ["worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO", "-Q", ",".join(heartbeat.queues)]
+                [
+                    "worker",
+                    "--pool=threads",
+                    f"--concurrency={concurrency}",
+                    "--loglevel=INFO",
+                    "-Q",
+                    ",".join(heartbeat.queues),
+                ]
             )
         finally:
-            heartbeat.stop()
-            stop()
+            try:
+                heartbeat.stop()
+            finally:
+                stop()
 
 
 if __name__ == "__main__":

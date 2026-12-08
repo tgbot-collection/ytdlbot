@@ -66,3 +66,8 @@
 - 用户要求减少验收中重复登录；基线 `6f5fdd1`，沿用 Sol。Worker 改为独立磁盘 Session，Compose 使用本地持久卷和自动 slot 文件锁；可指定唯一 ID，重复占用拒绝启动。进程退出释放锁但保留会话，启动失败释放事件循环和会话锁。此修订覆盖前文内存 Session 设计，历史真实上传不能代替新版持久化登录验收。
 - `PYTHONPATH=src uv run --locked python -m unittest discover -s tests`：35 项通过；Ruff check、format check（49 文件）、两份 Compose config 和 git diff --check 通过。使用真实 Kurigram 本地 SQLite storage 验证关闭重开、slot 隔离、跨进程重复 ID 拒绝、失败清理及 ID 校验；未发起 Telegram 连接。
 - 真实授权重启复用、两个持久化 Worker 上传待限流结束后验收；不据此勾选其他阶段，04、08 风险保留。
+
+### 07 线程池修订（2026-12-08）
+
+- Worker 默认用 Celery `threads`，`WORKER_CONCURRENCY` 默认 2；每个进程复用一个持久化 Kurigram Session。每个任务的看门狗仍终止整个进程，超时时同一 Worker 的其他任务也会中断。
+- 44 项本地测试通过。用本地 Redis 和真实 Celery Worker 验证两个任务并发处理，并用模拟 Telegram 调用验证进度回调、上传消息 ID、正常退出及会话锁释放。真实 Telegram 并发上传和部署待验收。
