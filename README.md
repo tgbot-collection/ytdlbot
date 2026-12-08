@@ -123,3 +123,15 @@ Tests use mocks or local resources; passing them does not establish a real Teleg
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE).
+
+### Personal usage
+
+Use `/usage` to view your own successful requests, file count and delivered size for today,
+this week, this month, this year and all time, plus all-time cache hits and the first recorded
+delivery date. Weeks begin on Monday; all periods use Beijing time (UTC+8).
+Cached deliveries count toward usage; an album counts as one request and multiple files.
+Statistics start with this feature and may take a few seconds to update.
+
+The Bot automatically migrates its SQLite database on startup and collects confirmed delivery
+records from the shared task Redis. Restart both Bot and Workers when deploying this feature.
+Keep the Bot database volume and durable task Redis backed up. Workers do not access the SQLite file.

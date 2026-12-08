@@ -31,3 +31,4 @@
 ## 独立任务
 
 - [x] 18：跨用户缓存复用（2026-12-08 本地验收）。缓存键移除 chat_id/user_id，使用 v4-shared 命名空间，保留 URL、画质、发送方式和 AUDIO_FORMAT；旧缓存不迁移。缓存测试 7 项、Phase 1 回归 8 项及修改文件 Ruff 检查通过，覆盖跨用户 file_id 重发、配置隔离、本地 Redis 并发去重及失效回退。未执行真实 Telegram 跨聊天/Worker Session 验收。
+- [x] 19：个人 `/usage` 使用统计（2026-12-08 本地验收）。Bot 英文输出，SQLite 增量迁移；今日/本周/本月/本年/累计请求数、文件数及交付大小，累计缓存命中与首次交付日期。UTC+8、周一起算。Worker 通过共享 Redis 待落库事件交接给 Bot，task_id 幂等，落库提交后确认；校准群聊发起用户。专项测试 8 项通过，全量 54 项中 52 项通过；2 项既有失败已用 HEAD 源码单独复现（test_producer_failure_is_explicit 的提示次数断言、test_worker_branch_does_not_create_bot_client 的默认并发断言）。Ruff、compileall 及 git diff --check 通过。未执行真实 Telegram、多机部署、重启持久化及真实 Redis 故障验收；Telegram 已交付但尚未写入 Redis 的崩溃窗口仍可能漏计。

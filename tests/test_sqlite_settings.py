@@ -20,7 +20,7 @@ class SQLiteSettings(unittest.TestCase):
             run("from database.model import migrate; migrate(); migrate()")
             with sqlite3.connect(path) as db:
                 tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                self.assertEqual(tables, {"chat_settings", "alembic_version"})
+                self.assertEqual(tables, {"chat_settings", "download_usage", "alembic_version"})
             script = "from database.model import set_user_settings; set_user_settings(42, 'format', 'audio')"
             processes = [subprocess.Popen([sys.executable, "-c", script], env=env) for _ in range(6)]
             for process in processes:

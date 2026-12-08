@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from types import SimpleNamespace
 from pyrogram import Client, enums
@@ -102,8 +103,9 @@ class ProgressMessage:
 
 
 class TrackedClient:
-    def __init__(self, client, state):
-        self.client, self.state = client, state
+    def __init__(self, client, state, task=None):
+        self.client, self.state, self.task = client, state, task
+        self.usage_cached = False
 
     def __getattr__(self, name):
         method = getattr(self.client, name)
@@ -126,7 +128,32 @@ class TrackedClient:
                 self.state.transition({"uploading"}, "running")
                 raise
             messages = result if isinstance(result, list) else [result]
-            self.state.transition({"uploading"}, "uploading", message_ids=[m.id for m in messages])
+            usage = None
+            if self.task is not None:
+                media = [
+                    next(
+                        (
+                            getattr(m, kind, None)
+                            for kind in ("document", "video", "audio", "animation", "photo")
+                            if getattr(m, kind, None)
+                        ),
+                        None,
+                    )
+                    for m in messages
+                ]
+                sizes = [getattr(item, "file_size", None) for item in media]
+                if not all(isinstance(size, int) and size >= 0 for size in sizes):
+                    raise ValueError("Delivered media has no file size")
+                usage = dict(
+                    task_id=self.task.task_id,
+                    user_id=self.task.user_id,
+                    delivered_at=int(time.time()),
+                    files=len(messages),
+                    bytes=sum(sizes),
+                    cached=self.usage_cached,
+                )
+            if not self.state.transition({"uploading"}, "uploading", usage=usage, message_ids=[m.id for m in messages]):
+                raise RuntimeError("Cannot persist confirmed delivery")
             return result
 
         return send
@@ -143,7 +170,7 @@ def deliver(task, state=None):
     if _client is None:
         raise RuntimeError("Worker Telegram client has not started")
     message = ProgressMessage(task)
-    client = TrackedClient(_client, state) if state else _client
+    client = TrackedClient(_client, state, task) if state else _client
     validate_url(task.url)
     try:
         # Resolve the peer in this independent session before downloading.

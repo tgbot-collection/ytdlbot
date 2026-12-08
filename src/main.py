@@ -176,6 +176,23 @@ def stats_handler(client: Client, message: types.Message):
         message.reply_text(user_stats)
 
 
+def usage_handler(client: Client, message: types.Message):
+    from usage import render_usage
+
+    if not message.from_user:
+        message.reply_text("Personal usage is unavailable for anonymous senders.")
+        return
+    if AUTHORIZED_USER and message.from_user.id not in [int(i) for i in AUTHORIZED_USER.split(",")]:
+        message.reply_text("You are not authorized to use this bot.")
+        return
+    try:
+        text = render_usage(message.from_user.id)
+    except Exception:
+        logging.exception("Cannot read usage statistics")
+        text = "Usage statistics are temporarily unavailable. Please try again later."
+    message.reply_text(text, parse_mode=enums.ParseMode.DISABLED)
+
+
 def settings_handler(client: Client, message: types.Message):
     chat_id = message.chat.id
     client.send_chat_action(chat_id, enums.ChatAction.TYPING)
@@ -215,6 +232,7 @@ def direct_download(client: Client, message: types.Message):
         message.reply_text(str(exc))
         return
     bot_msg = message.reply_text("Direct download request received.")
+    bot_msg.request_user_id = message.from_user.id if message.from_user else None
     direct_entrance(client, bot_msg, url)
 
 
@@ -234,6 +252,7 @@ def spdl_handler(client: Client, message: types.Message):
         message.reply_text(str(exc))
         return
     bot_msg = message.reply_text("SPDL request received.")
+    bot_msg.request_user_id = message.from_user.id if message.from_user else None
     special_download_entrance(client, bot_msg, url)
 
 
@@ -255,6 +274,7 @@ def ytdl_handler(client: Client, message: types.Message):
         return
     bot_msg = message.reply_text("Group download request received.")
 
+    bot_msg.request_user_id = message.from_user.id if message.from_user else None
     youtube_entrance(client, bot_msg, url)
 
 
@@ -276,6 +296,7 @@ def download_handler(client: Client, message: types.Message):
         # raise pyrogram.errors.exceptions.FloodWait(10)
         bot_msg: types.Message | Any = message.reply_text("Task received.")
         client.send_chat_action(chat_id, enums.ChatAction.UPLOAD_VIDEO)
+        bot_msg.request_user_id = message.from_user.id if message.from_user else None
         youtube_entrance(client, bot_msg, url)
     except pyrogram.errors.Flood as e:
         f = BytesIO()
@@ -317,6 +338,7 @@ def run_bot():
     app.on_message(filters.command(["about"]))(about_handler)
     app.on_message(filters.command(["ping"]))(ping_handler)
     app.on_message(filters.command(["stats"]))(stats_handler)
+    app.on_message(filters.command(["usage"]))(usage_handler)
     app.on_message(filters.command(["settings"]))(settings_handler)
     app.on_message(filters.command(["direct"]))(direct_download)
     app.on_message(filters.command(["spdl"]))(spdl_handler)
@@ -325,6 +347,9 @@ def run_bot():
     app.on_callback_query(filters.regex(r"document|video|audio"))(format_callback)
     app.on_callback_query(filters.regex(r"high|medium|low"))(quality_callback)
     migrate()
+    from usage import start_collector
+
+    usage_stop, usage_thread = start_collector()
     botStartTime = time.time()
     banner = """
 ▌ ▌         ▀▛▘     ▌       ▛▀▖              ▜            ▌
@@ -340,8 +365,12 @@ By @BennyThink
     start_monitor("bot", lambda: app.is_connected)
     from worker_session import session_file_lock
 
-    with session_file_lock(app.workdir / "bot.session.lock"):
-        app.run()
+    try:
+        with session_file_lock(app.workdir / "bot.session.lock"):
+            app.run()
+    finally:
+        usage_stop.set()
+        usage_thread.join(timeout=10)
 
 
 def main(argv=None):

@@ -157,6 +157,8 @@ class BaseDownloader(ABC):
             raise RuntimeError("Cache lock lost")
         self._client.send_chat_action(chat_id, enums.ChatAction.UPLOAD_DOCUMENT)
         is_cache = kwargs.pop("cache", False)
+        if getattr(self._bot_msg, "task", None):
+            self._client.usage_cached = is_cache
         media_types = kwargs.pop("media_types", [])
         if len(files) > 1:
             if is_cache:

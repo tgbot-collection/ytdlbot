@@ -31,9 +31,15 @@ celery_app.conf.update(
 def submit(message, url, engine):
     from database.model import get_format_settings, get_quality_settings
 
-    user_id = message.chat.id
-    if getattr(message, "reply_to_message", None) and message.reply_to_message.from_user:
-        user_id = message.reply_to_message.from_user.id
+    user_id = getattr(message, "request_user_id", None)
+    if not isinstance(user_id, int):
+        reply = getattr(message, "reply_to_message", None)
+        user_id = getattr(getattr(reply, "from_user", None), "id", None)
+    if not isinstance(user_id, int):
+        user_id = message.chat.id if message.chat.id > 0 else None
+    if not user_id or user_id < 0:
+        message.edit_text("Downloads require an identifiable user.")
+        return None
     task = DownloadTask(
         uuid.uuid4().hex,
         message.chat.id,

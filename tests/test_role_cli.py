@@ -53,13 +53,14 @@ class ModeCLI(unittest.TestCase):
             with (
                 patch("main.create_app", return_value=client) as create,
                 patch("main.migrate"),
+                patch("usage.start_collector", return_value=(Mock(), Mock())),
                 patch("health.start_monitor"),
                 patch.dict(os.environ, BOT_SESSION_NAME="ignored"),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 run_bot()
             create.assert_called_once_with("bot")
-            self.assertEqual(client.on_message.call_count, 10)
+            self.assertEqual(client.on_message.call_count, 11)
             self.assertEqual(client.on_callback_query.call_count, 2)
             client.run.assert_called_once()
 

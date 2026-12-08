@@ -52,3 +52,11 @@ Worker 使用本机 `worker-sessions` 命名卷；`WORKER_SESSION_ID=auto` 在�
 ## 跨用户缓存（任务 18，2026-12-08）
 
 同一个 Bot 的用户共享 Redis 媒体缓存，默认所有用户具有相同资源访问权限。v4-shared 缓存键由规范化 URL（保留 query）、画质、发送方式及 AUDIO_FORMAT 生成，不包含聊天或用户 ID；旧缓存不迁移、不删除。同键请求沿用 Redis 锁去重，命中后向当前聊天重发 file_id，引用失效则重新下载。不同 Bot 应使用独立缓存 Redis 数据库。缓存不新增 TTL，同 URL 内容变化可能仍返回已缓存文件。
+
+## Personal usage（任务 19，2026-12-08）
+
+`/usage` 使用英文输出，按发起用户（群聊中也使用用户 ID）统计今日、本周、本月、本年及累计的成功请求数、媒体文件数和交付字节数，并显示累计缓存命中次数、首次记录交付日期。按 UTC+8 自然周期计算，每周从周一开始；一次相册请求算一次，缓存命中也计入交付总量，失败或未确认交付不计入。无历史回填。
+
+Worker 在 Telegram 返回媒体消息后，提取各媒体的 `file_size`，通过 Redis 事务同时更新任务的消息 ID 和 `ytdl:usage:pending` hash 中的待落库事件。缓存失效回退后仅统计实际成功的交付。Bot 每 5 秒将事件写入本机 SQLite `download_usage` 表（Alembic 增量迁移），提交后删除 Redis 事件；以 task_id 主键去重，重复消费和提交后未确认都不会重复累计。Worker 不打开 Bot 数据库，不共享 SQLite 文件。Redis 故障时保留已有待落库记录并重试；Bot 停机期间由 Redis 暂存，仍依赖现有持久化及不淘汰要求。SQLite 应随 Bot 数据卷一起备份。
+
+统计以确认交付为准，随后缓存写入或进度提示失败不会撤销已确认交付的统计；Telegram 已交付、Worker 尚未成功写入 Redis 时崩溃仍可能漏计，不声称与 Telegram 交付组成原子事务。缺少媒体大小或响应不确定时不猜测数据、不自动重传。统计展示从 SQLite 读取，存在数秒延迟。`/stats` 原有系统统计不变。

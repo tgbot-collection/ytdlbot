@@ -26,7 +26,7 @@ class TaskState:
         value = self.client.get(self.key)
         return json.loads(value) if value else None
 
-    def transition(self, expected, status, **details):
+    def transition(self, expected, status, *, usage=None, **details):
         while True:
             with self.client.pipeline() as pipe:
                 try:
@@ -38,6 +38,8 @@ class TaskState:
                     value.update(status=status, updated=time.time(), **details)
                     pipe.multi()
                     pipe.set(self.key, json.dumps(value))
+                    if usage is not None:
+                        pipe.hset("ytdl:usage:pending", self.key, json.dumps(usage))
                     pipe.execute()
                     return True
                 except redis.WatchError:
