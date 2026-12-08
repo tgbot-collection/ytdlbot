@@ -15,9 +15,6 @@ from pyrogram import Client, types
 class BotText:
     start = """
     Welcome to YouTube Download bot. Type /help for more information.
-    EU🇪🇺: @benny_2ytdlbot
-    SG🇸🇬：@benny_ytdlbot
-
     Join https://t.me/ytdlbot0 for updates.\n\n"""
 
     help = """
