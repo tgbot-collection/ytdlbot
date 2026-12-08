@@ -60,3 +60,7 @@ Worker 使用本机 `worker-sessions` 命名卷；`WORKER_SESSION_ID=auto` 在�
 Worker 在 Telegram 返回媒体消息后，提取各媒体的 `file_size`，通过 Redis 事务同时更新任务的消息 ID 和 `ytdl:usage:pending` hash 中的待落库事件。缓存失效回退后仅统计实际成功的交付。Bot 每 5 秒将事件写入本机 SQLite `download_usage` 表（Alembic 增量迁移），提交后删除 Redis 事件；以 task_id 主键去重，重复消费和提交后未确认都不会重复累计。Worker 不打开 Bot 数据库，不共享 SQLite 文件。Redis 故障时保留已有待落库记录并重试；Bot 停机期间由 Redis 暂存，仍依赖现有持久化及不淘汰要求。SQLite 应随 Bot 数据卷一起备份。
 
 统计以确认交付为准，随后缓存写入或进度提示失败不会撤销已确认交付的统计；Telegram 已交付、Worker 尚未成功写入 Redis 时崩溃仍可能漏计，不声称与 Telegram 交付组成原子事务。缺少媒体大小或响应不确定时不猜测数据、不自动重传。统计展示从 SQLite 读取，存在数秒延迟。`/stats` 原有系统统计不变。
+
+## Bot command menu（任务 20，2026-12-08）
+
+`main.py` 在 Bot 成功登录后、进入 idle 前，通过当前 Kurigram Client 的 `set_bot_commands` 同步英文默认菜单；命令包括 start/help/settings/usage/direct/spdl/ytdl/stats/ping/about。每次 Bot 启动覆盖默认 scope、默认 language_code 的菜单，无需手动在 BotFather 设置。Worker 不执行同步。失败只记录异常类型、不阻止 Bot 服务，下次启动重新同步。已有特定聊天或语言的专属菜单仍按 Telegram 优先级覆盖默认菜单，不自动清除这些自定义配置。

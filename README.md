@@ -135,3 +135,8 @@ Statistics start with this feature and may take a few seconds to update.
 The Bot automatically migrates its SQLite database on startup and collects confirmed delivery
 records from the shared task Redis. Restart both Bot and Workers when deploying this feature.
 Keep the Bot database volume and durable task Redis backed up. Workers do not access the SQLite file.
+
+The Bot also updates its default Telegram command menu automatically after login on every
+startup, with English descriptions. No manual BotFather command setup is required. A menu update
+failure is logged and does not prevent downloads; the next startup attempts the update again.
+Existing chat-specific or language-specific command menus take precedence over this default menu.

@@ -53,6 +53,7 @@ class ModeCLI(unittest.TestCase):
             with (
                 patch("main.create_app", return_value=client) as create,
                 patch("main.migrate"),
+                patch("main.idle"),
                 patch("usage.start_collector", return_value=(Mock(), Mock())),
                 patch("health.start_monitor"),
                 patch.dict(os.environ, BOT_SESSION_NAME="ignored"),
@@ -62,7 +63,9 @@ class ModeCLI(unittest.TestCase):
             create.assert_called_once_with("bot")
             self.assertEqual(client.on_message.call_count, 11)
             self.assertEqual(client.on_callback_query.call_count, 2)
-            client.run.assert_called_once()
+            client.start.assert_called_once()
+            client.set_bot_commands.assert_called_once()
+            client.stop.assert_called_once()
 
     def test_worker_branch_does_not_create_bot_client(self):
         with (

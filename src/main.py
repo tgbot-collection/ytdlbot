@@ -13,7 +13,7 @@ from typing import Any
 
 import psutil
 import pyrogram.errors
-from pyrogram import Client, enums, filters, types
+from pyrogram import Client, enums, filters, idle, types
 
 from config import (
     APP_HASH,
@@ -330,6 +330,30 @@ def quality_callback(client: Client, callback_query: types.CallbackQuery):
     set_user_settings(chat_id, "quality", data)
 
 
+
+def sync_bot_commands(client: Client):
+    commands = [
+        types.BotCommand("start", "Start the bot"),
+        types.BotCommand("help", "Show help and download instructions"),
+        types.BotCommand("settings", "Choose media format and quality"),
+        types.BotCommand("usage", "View your personal download usage"),
+        types.BotCommand("direct", "Download a direct file URL"),
+        types.BotCommand("spdl", "Download from a supported special website"),
+        types.BotCommand("ytdl", "Download a media URL in a group"),
+        types.BotCommand("stats", "View system statistics"),
+        types.BotCommand("ping", "Check bot response time"),
+        types.BotCommand("about", "About this bot"),
+    ]
+    try:
+        if not client.set_bot_commands(commands, scope=types.BotCommandScopeDefault(), language_code=""):
+            raise RuntimeError("Telegram did not confirm the command update")
+    except Exception as exc:
+        # Command menus are optional. Avoid logging exception text that might contain credentials.
+        logging.warning("Bot command menu update failed (%s); will retry on next startup", type(exc).__name__)
+    else:
+        logging.info("Bot command menu updated")
+
+
 def run_bot():
     global app, botStartTime
     app = create_app("bot")
@@ -367,7 +391,12 @@ By @BennyThink
 
     try:
         with session_file_lock(app.workdir / "bot.session.lock"):
-            app.run()
+            app.start()
+            try:
+                sync_bot_commands(app)
+                idle()
+            finally:
+                app.stop()
     finally:
         usage_stop.set()
         usage_thread.join(timeout=10)
