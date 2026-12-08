@@ -11,7 +11,7 @@ from engine.base import BaseDownloader
 from engine.direct import DirectDownload
 from engine.generic import YoutubeDownload
 from engine.krakenfiles import krakenfiles_download
-from bot import check_link
+from main import check_link
 import yt_dlp
 
 
@@ -127,13 +127,13 @@ class SecurityChecks(unittest.TestCase):
                     obj._requests_download()
 
     def test_unauthorized(self):
-        from bot import private_use
+        from main import private_use
         from pyrogram import enums
 
         message = Mock()
         message.chat.type = enums.ChatType.PRIVATE
         message.from_user.id = 2
-        with patch("bot.AUTHORIZED_USER", "1"):
+        with patch("main.AUTHORIZED_USER", "1"):
             handler = Mock()
             private_use(handler)(Mock(), message)
         handler.assert_not_called()

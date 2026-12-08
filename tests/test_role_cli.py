@@ -1,34 +1,37 @@
-"""Role selection must not require a Telegram connection."""
+"""Mode selection and client creation must not log in to Telegram."""
 
 import contextlib
 import io
 import os
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import Mock, patch
 
-from main import main, parse_role
+from main import main, parse_args, run_bot
 
 
-class RoleCLI(unittest.TestCase):
+class ModeCLI(unittest.TestCase):
     def test_default_and_environment(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(parse_role([]), "bot")
-        with patch.dict(os.environ, ROLE="worker"):
-            self.assertEqual(parse_role([]), "worker")
+            self.assertEqual(parse_args([]).mode, "bot")
+        with patch.dict(os.environ, MODE="worker"):
+            self.assertEqual(parse_args([]).mode, "worker")
 
     def test_cli_overrides_environment(self):
-        with patch.dict(os.environ, ROLE="worker"):
-            self.assertEqual(parse_role(["--role", "bot"]), "bot")
-        with patch.dict(os.environ, ROLE="invalid"):
-            self.assertEqual(parse_role(["--role", "worker"]), "worker")
+        with patch.dict(os.environ, MODE="worker"):
+            self.assertEqual(parse_args(["--mode", "bot"]).mode, "bot")
+        with patch.dict(os.environ, MODE="invalid"):
+            self.assertEqual(parse_args(["--mode", "worker"]).mode, "worker")
 
-    def test_invalid_role_is_rejected(self):
+    def test_invalid_or_removed_arguments_are_rejected(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            with self.assertRaises(SystemExit) as error:
-                parse_role(["--role", "invalid"])
-            self.assertEqual(error.exception.code, 2)
-            with patch.dict(os.environ, ROLE="invalid"), self.assertRaises(SystemExit):
-                parse_role([])
+            for args in (["--mode", "invalid"], ["--role", "bot"], ["--session-name", "other"]):
+                with self.subTest(args=args), self.assertRaises(SystemExit) as error:
+                    parse_args(args)
+                self.assertEqual(error.exception.code, 2)
+            with patch.dict(os.environ, MODE="invalid"), self.assertRaises(SystemExit):
+                parse_args([])
 
     def test_help_does_not_validate_credentials_or_start_app(self):
         with contextlib.redirect_stdout(io.StringIO()), patch("main.validate_config") as validate:
@@ -37,30 +40,45 @@ class RoleCLI(unittest.TestCase):
         self.assertEqual(error.exception.code, 0)
         validate.assert_not_called()
 
-    def test_selected_role_is_propagated_before_bot_start(self):
-        with (
-            patch.dict(os.environ, ROLE="worker"),
-            patch("main.validate_config"),
-            patch("main.runpy.run_module") as run,
-        ):
-            main(["--role", "bot"])
-            self.assertEqual(os.environ["ROLE"], "bot")
-            run.assert_called_once_with("bot", run_name="__main__")
+    def test_bot_branch(self):
+        with patch.dict(os.environ, MODE="worker"), patch("main.validate_config"), patch("main.run_bot") as bot:
+            main(["--mode", "bot"])
+            self.assertEqual(os.environ["MODE"], "bot")
+            bot.assert_called_once()
 
-    def test_worker_selection_does_not_run_bot(self):
+    def test_bot_client_name_is_inferred_from_mode(self):
+        client = Mock()
+        with tempfile.TemporaryDirectory() as root:
+            client.workdir = Path(root)
+            with (
+                patch("main.create_app", return_value=client) as create,
+                patch("main.migrate"),
+                patch("health.start_monitor"),
+                patch.dict(os.environ, BOT_SESSION_NAME="ignored"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                run_bot()
+            create.assert_called_once_with("bot")
+            self.assertEqual(client.on_message.call_count, 10)
+            self.assertEqual(client.on_callback_query.call_count, 2)
+            client.run.assert_called_once()
+
+    def test_worker_branch_does_not_create_bot_client(self):
         with (
-            patch.dict(os.environ, ROLE="bot"),
+            patch.dict(os.environ, MODE="bot"),
             patch("main.validate_config"),
-            patch("main.runpy.run_module") as run,
+            patch("main.create_app") as create,
+            patch("main.run_bot") as bot,
             patch("worker_runtime.start") as start,
             patch("worker_runtime.stop") as stop,
             patch("routing.Heartbeat") as heartbeat,
             patch("health.start_monitor"),
             patch("queue_tasks.celery_app.worker_main") as worker,
         ):
-            main(["--role", "worker"])
-            self.assertEqual(os.environ["ROLE"], "worker")
-            run.assert_not_called()
+            main(["--mode", "worker"])
+            self.assertEqual(os.environ["MODE"], "worker")
+            bot.assert_not_called()
+            create.assert_not_called()
             start.assert_called_once()
             worker.assert_called_once()
             stop.assert_called_once()

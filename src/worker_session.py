@@ -1,5 +1,6 @@
 """Exclusive persistent Telegram sessions on a local filesystem."""
 
+from contextlib import contextmanager
 import fcntl
 import os
 import re
@@ -36,3 +37,18 @@ class WorkerSession:
         if self._lock:
             self._lock.close()
             self._lock = None
+
+
+@contextmanager
+def session_file_lock(path):
+    """Fail before opening a Telegram SQLite session already owned by another process."""
+    path = Path(path)
+    with open(path, "a") as lock:
+        os.chmod(path, 0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(
+                "Telegram session is already in use; stop the existing process before restarting this mode"
+            ) from None
+        yield

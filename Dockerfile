@@ -11,6 +11,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 COPY --from=denoland/deno:2.5.6 /usr/bin/deno /usr/local/bin/deno
 COPY --from=pybuilder /build/.venv /app/.venv
 COPY src /app
-COPY main.py /app/main.py
 ENV PATH="/app/.venv/bin:$PATH"
 CMD ["python", "main.py"]

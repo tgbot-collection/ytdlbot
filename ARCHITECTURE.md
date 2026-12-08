@@ -44,3 +44,7 @@ URL 和重定向的应用层校验不能约束 DNS 重绑定、yt-dlp/FFmpeg 的
 ## Worker 持久化 Session（任务 07 更新）
 
 Worker 使用本机 `worker-sessions` 命名卷；`WORKER_SESSION_ID=auto` 在卷中认领独立 slot，每个 slot 含独立 Kurigram Session，运行期间持有文件锁。容器重启或重建后认领空闲 slot 并复用磁盘会话；slot 不依赖容器 hostname。也可指定唯一 ID，重复占用时拒绝启动。仅支持本地 Linux/macOS 文件系统，禁止网络文件系统或跨主机复制复用会话。远程 Worker 各自保留本地卷。旧内存 Session 无法迁出，首次启用仍需登录；现有限流结束前不执行真实登录验收。Bot Session 本次不改动。
+
+## 启动入口修订（2026-12-08）
+
+`src/main.py` 包含启动控制和 Bot 消息处理，使用 `--mode bot|worker`，MODE 环境变量可替代 CLI，默认 bot；ROLE 仅作历史环境配置回退。无 bot.py/role.py，无手动 Session 名称参数。Bot 客户端名为 bot；Worker 客户端名为 worker，并通过独占 slot 目录隔离同名文件。启动 Worker 不创建 Bot 客户端。本节覆盖此前入口及名称描述，持久化卷和文件锁设计不变。

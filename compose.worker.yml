@@ -4,7 +4,7 @@ services:
     image: bennythink/ytdlbot
     env_file: [.env]
     environment:
-      ROLE: worker
+      MODE: worker
       WORKER_SESSION_DIR: /sessions
     volumes:
       - worker-sessions:/sessions

@@ -27,7 +27,11 @@ def start_monitor(role, ready, heartbeat=None):
 
 def check():
     data = json.loads(PATH.read_text())
-    if data["role"] != os.environ.get("ROLE", "bot") or not data["ready"] or time.time() - data["time"] > 20:
+    if (
+        data["role"] != os.environ.get("MODE", os.environ.get("ROLE", "bot"))
+        or not data["ready"]
+        or time.time() - data["time"] > 20
+    ):
         return False
     os.kill(data["pid"], 0)
     options = {"socket_connect_timeout": 2, "socket_timeout": 2, "decode_responses": True}

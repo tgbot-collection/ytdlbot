@@ -14,7 +14,7 @@ For Compose, generate a Redis password and set `REDIS_PASSWORD` and the password
 
 ## Run locally without Docker
 
-The application always uses Celery for downloads; there is no switch to run downloads inside the Bot process. Running `python main.py` from the repository root starts the Bot by default, which submits tasks to Redis. Use `python main.py --role worker` to run a Worker. A separate application Worker must be running to download and upload media. Without a matching Worker heartbeat, submissions receive a “No worker available” message. The single application entry point is the repository root `main.py`.
+The application always uses Celery for downloads; there is no switch to run downloads inside the Bot process. Running `python src/main.py` from the repository root starts the Bot by default, which submits tasks to Redis. Use `python src/main.py --mode worker` to run a Worker. A separate application Worker must be running to download and upload media. Without a matching Worker heartbeat, submissions receive a “No worker available” message. The single application entry point is `src/main.py`.
 
 Install Python 3.12, uv, FFmpeg (including ffprobe), and a local Redis service. Start Redis with authentication and persistence, then configure the repository root `.env` with Telegram credentials and Redis addresses reachable from your local processes. The Compose hostname `redis` normally works only inside the Compose network; replace it with the actual local host and port. For example, using a URL-encoded password in the placeholders below:
 
@@ -43,18 +43,22 @@ uv sync --locked
 In terminal 1, start the Bot:
 
 ```sh
-uv run --locked python main.py --role bot
+uv run --locked python src/main.py --mode bot
 ```
 
 In terminal 2, start one solo Worker:
 
 ```sh
-uv run --locked python main.py --role worker
+uv run --locked python src/main.py --mode worker
 ```
 
-Optionally run the same Worker command in another terminal: automatic session allocation gives it a separate persistent session. For a fixed identity, add `WORKER_SESSION_ID=node-a` to one command and `WORKER_SESSION_ID=node-b` to the other. Do not reuse the same explicit ID concurrently. Keep these processes running; stop each with Ctrl+C when finished. Use the application `main.py` entry point rather than a bare `celery worker` command so Telegram sessions, heartbeat and shutdown cleanup are initialized correctly.
+The only entry point is `src/main.py`; Bot handlers and mode selection are defined there. Use `python src/main.py --help` for usage. With dependencies already installed, no uv prefix or PYTHONPATH assignment is necessary.
 
-Run all commands from the repository root so they load the same `.env` and use consistent relative database and session paths. Role selection supports both command-line arguments and environment variables: `--role` takes precedence over `ROLE` (system environment, then `.env`), and the default is `bot`. For example, `ROLE=worker uv run --locked python main.py` is still supported. Use `uv run --locked python main.py --help` to see usage without logging in. With dependencies already installed in your active Python environment, `python main.py --role worker` also works; no `PYTHONPATH` assignment is needed for this script entry point. Bot handlers live in `src/bot.py` and are loaded only when the Bot role is selected. Reuse running Workers during testing; each newly allocated session needs an initial Telegram login, and any active FloodWait must be respected.
+Mode selection supports both CLI and environment configuration: `--mode` overrides `MODE` (system environment, then `.env`), and the default is `bot`. `ROLE` remains a fallback only for older environment configurations. The old `--role` and `--session-name` command-line flags have been removed.
+
+Session names are inferred from the mode: Bot uses `bot.session`; each Worker uses `worker.session` inside a separate persistent slot directory. Starting more Workers with the same command automatically allocates separate slots, so same filenames do not share a SQLite database. No session-name parameter is needed. A duplicate Bot instance is rejected by a file lock rather than opening the same session concurrently.
+
+Run all commands from the repository root to load the same `.env` and use consistent relative database/session paths. Keep the processes running and stop each with Ctrl+C. Reuse authorized Workers during tests and respect any active FloodWait. The Bot previously used `main.session`; switching to the new `bot` name requires an initial login unless you migrate the old file while all its users are stopped. Do not rename or copy a live session.
 
 ## Single-host test environment
 
@@ -73,7 +77,7 @@ Worker sessions survive container restarts, recreation, and `docker compose down
 
 For non-Compose runs, `WORKER_SESSION_DIR` defaults to `data/worker-sessions`. `WORKER_SESSION_ID=auto` allocates a reusable free slot. To fix an identity, set a unique ID such as `node-a`; two processes using the same ID in the same directory are rejected. Sessions require a local Linux/macOS filesystem with file locking; do not use network storage. Remote hosts retain their own local session volumes. Keep session files private, like credentials.
 
-Old in-memory sessions cannot be recovered after process exit. New slots require a first login: wait for any outstanding Telegram FloodWait before deploying, start only the required instances, and reuse them for later tests. Persistence reduces repeated authorization but does not bypass Telegram limits. This change leaves the Bot's existing `main` session in place.
+Old in-memory sessions cannot be recovered after process exit. New slots require a first login: wait for any outstanding Telegram FloodWait before deploying, start only the required instances, and reuse them for later tests. Persistence reduces repeated authorization but does not bypass Telegram limits. The Bot now uses the mode-derived name `bot`; existing `main.session` files are not automatically moved.
 
 The optional, authenticated and read-only Flower UI runs only on localhost. Set `FLOWER_BASIC_AUTH` to a unique `user:password`, restart all Workers on the current image, then run `docker compose --profile monitoring up -d flower`. Remote control is disabled; queue and active-task inspection are unavailable. Use only on a trusted host.
 

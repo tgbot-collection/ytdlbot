@@ -104,3 +104,47 @@ class WorkerSessions(unittest.TestCase):
             self.assertRaises(ValueError),
         ):
             WorkerSession().acquire()
+
+    def test_runtime_client_name_is_specific_and_legacy_session_is_preserved(self):
+        import worker_runtime as runtime
+        from pathlib import Path
+
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.dict(os.environ, WORKER_SESSION_DIR=root, WORKER_SESSION_ID="node-a"),
+        ):
+            for legacy in (False, True):
+                if legacy:
+                    (Path(root) / "node-a" / "worker.session").touch()
+                client = Mock()
+                with patch.object(runtime, "Client", return_value=client) as factory:
+                    try:
+                        runtime.start()
+                        self.assertEqual(factory.call_args.args[0], "worker")
+                        self.assertEqual(Path(factory.call_args.kwargs["workdir"]), (Path(root) / "node-a").resolve())
+                    finally:
+                        runtime.stop()
+
+    def test_bot_session_lock_rejects_second_process(self):
+        from pathlib import Path
+        from worker_session import session_file_lock
+
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "bot-a.session.lock"
+            with session_file_lock(path):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        "from worker_session import session_file_lock; "
+                        "import sys; "
+                        "with_lock = session_file_lock(sys.argv[1]); with_lock.__enter__()",
+                        str(path),
+                    ],
+                    capture_output=True,
+                    timeout=10,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"already in use", result.stderr)
+            with session_file_lock(path):
+                pass
