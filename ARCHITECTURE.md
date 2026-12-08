@@ -48,3 +48,7 @@ Worker 使用本机 `worker-sessions` 命名卷；`WORKER_SESSION_ID=auto` 在�
 ## 启动入口修订（2026-12-08）
 
 `src/main.py` 包含启动控制和 Bot 消息处理，使用 `--mode bot|worker`，MODE 环境变量可替代 CLI，默认 bot；ROLE 仅作历史环境配置回退。无 bot.py/role.py，无手动 Session 名称参数。Bot 客户端名为 bot；Worker 客户端名为 worker，并通过独占 slot 目录隔离同名文件。启动 Worker 不创建 Bot 客户端。本节覆盖此前入口及名称描述，持久化卷和文件锁设计不变。
+
+## 跨用户缓存（任务 18，2026-12-08）
+
+同一个 Bot 的用户共享 Redis 媒体缓存，默认所有用户具有相同资源访问权限。v4-shared 缓存键由规范化 URL（保留 query）、画质、发送方式及 AUDIO_FORMAT 生成，不包含聊天或用户 ID；旧缓存不迁移、不删除。同键请求沿用 Redis 锁去重，命中后向当前聊天重发 file_id，引用失效则重新下载。不同 Bot 应使用独立缓存 Redis 数据库。缓存不新增 TTL，同 URL 内容变化可能仍返回已缓存文件。

@@ -22,14 +22,42 @@ class CacheScope(unittest.TestCase):
         obj._redis, obj._bot_msg = Mock(), Mock()
         return obj
 
-    def test_key_is_scoped_and_does_not_expose_url(self):
+    def test_key_is_shared_across_users_and_does_not_expose_url(self):
         obj = self.downloader()
         key = obj._calc_video_key()
         self.assertNotIn("secret", key)
         obj._from_user = 3
-        self.assertNotEqual(key, obj._calc_video_key())
+        self.assertEqual(key, obj._calc_video_key())
         obj._from_user, obj._chat_id = 2, 4
+        self.assertEqual(key, obj._calc_video_key())
+        self.assertTrue(key.startswith("ytdl:cache:v4-shared:"))
+
+    def test_key_separates_quality_and_format(self):
+        obj = self.downloader()
+        key = obj._calc_video_key()
+        obj._quality = "low"
         self.assertNotEqual(key, obj._calc_video_key())
+        obj._quality, obj._format = "high", "video"
+        self.assertNotEqual(key, obj._calc_video_key())
+
+    def test_second_user_reuses_file_id_in_their_chat(self):
+        first, second = self.downloader(), self.downloader()
+        second._chat_id, second._from_user = 3, 4
+        cache = {}
+        shared_redis = Mock()
+        shared_redis.add_cache.side_effect = lambda key, mapping: cache.update({key: mapping})
+        shared_redis.get_cache.side_effect = cache.get
+        for obj in (first, second):
+            obj._redis = shared_redis
+            obj.send_something = Mock(return_value=SimpleNamespace(document=SimpleNamespace(file_id="shared-file")))
+        first._upload(["local-file"], {"caption": "first upload"})
+        second._start = Mock()
+        second.start()
+        second._start.assert_not_called()
+        sent = second.send_something.call_args.kwargs
+        self.assertEqual(sent["chat_id"], 3)
+        self.assertEqual(sent["files"], ["shared-file"])
+        self.assertTrue(sent["cache"])
 
     def test_cached_metadata_omits_signed_caption(self):
         obj = self.downloader()
@@ -87,6 +115,7 @@ class CacheScope(unittest.TestCase):
                     self.fail("Redis did not start")
                 downloads = []
                 objects = [self.downloader(), self.downloader()]
+                objects[1]._chat_id, objects[1]._from_user = 3, 4
                 for obj in objects:
                     obj._redis = SimpleNamespace(r=db, get_cache=db.hgetall)
                     obj._upload = Mock()

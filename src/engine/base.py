@@ -284,8 +284,8 @@ class BaseDownloader(ABC):
     def _calc_video_key(self):
         parsed = urlsplit(self._url)
         normalized = urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path, parsed.query, ""))
-        values = [normalized, self._quality, self._format, str(AUDIO_FORMAT), str(self._chat_id), str(self._from_user)]
-        version = "v3-audio" if self._format == "audio" else "v2"
+        values = [normalized, self._quality, self._format, str(AUDIO_FORMAT)]
+        version = "v4-shared"
         return (
             "ytdl:cache:" + version + ":" + hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
         )
