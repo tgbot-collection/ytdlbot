@@ -1,152 +1,293 @@
 # ytdlbot
 
-Telegram bot for downloading media with yt-dlp and site-specific downloaders. Send a URL in a private chat, or use `/ytdl`, `/direct` or `/spdl` with a URL. `/settings` selects quality and upload format. Availability depends on the upstream site: YouTube in particular can change access requirements or block requests, so successful downloads cannot be guaranteed.
+Demo bot please see [https://t.me/benny_ytdlbot](https://t.me/benny_ytdlbot).
 
-## Before deployment
+A Telegram media downloader built with Kurigram, yt-dlp, FFmpeg, Celery and Redis. The Bot accepts requests and stores settings; Workers download media and upload directly to Telegram using their own sessions. A separate Worker is required even on a single host.
 
-This checkout is **not yet accepted for production**. Download-process egress isolation, a hard disk quota, a complete job time limit and log redaction remain unverified; the current Compose network does not isolate downloads from private services. Single-host and remote deployments, real Telegram delivery, and remote Redis durability are also not yet accepted. See [architecture](ARCHITECTURE.md) and [deployment progress](plans/phase-04-deployment.md). Do not expose Redis publicly.
+## Using the bot
 
-## Configuration
+| Action | How |
+| --- | --- |
+| Download media | Send a URL in a private chat; use `/ytdl URL` in a group |
+| Download a direct file URL | `/direct URL` |
+| Use a site-specific downloader | `/spdl URL` (Pixeldrain, Krakenfiles and Instagram) |
+| Choose quality and upload format | `/settings` (high/medium/low; video/audio/document) |
+| View personal delivery statistics | `/usage` |
+| Help and service information | `/start`, `/help`, `/about`, `/ping`, `/stats` |
 
-Copy `.env.example` to `.env` and provide `APP_ID`, `APP_HASH`, `BOT_TOKEN`, and comma-separated numeric `OWNER` IDs. `AUTHORIZED_USER` optionally restricts download handlers to a comma-separated list of IDs; other commands and settings callbacks are not covered by that check. Keep `.env` and all credentials private. The current working directory's `.env` is loaded without overriding existing process environment variables; Compose also uses `.env` for interpolation. System environment values take precedence. See `.env.example` for the remaining settings.
+Audio mode extracts audio with FFmpeg; the source must contain audio. Playlists, channels and live streams are unsupported. Site availability depends on upstream access rules; YouTube success is not guaranteed.
 
-For Compose, generate a Redis password and set `REDIS_PASSWORD` and the password in all three Redis URLs to the same value; URL-encode special characters in URLs. Defaults use Redis databases 0 for the broker and 1 for cache and task state. Set `AUDIO_FORMAT` explicitly (for example `m4a`). `WORKERS` and `ENABLE_FFMPEG` are retained configuration fields but do not currently control the worker pool or enable FFmpeg. Upload size and caption limits are constants, not environment settings.
+The Bot updates its default Telegram command menu after login on each startup. No manual BotFather command-menu setup is required. Existing chat-specific or language-specific menus take precedence. Menu-update failure does not stop the service.
 
-## Run locally without Docker
+### Shared cache
 
-The application always uses Celery for downloads; there is no switch to run downloads inside the Bot process. Running `python src/main.py` from the repository root starts the Bot by default, which submits tasks to Redis. Use `python src/main.py --mode worker` to run a Worker. A separate application Worker must be running to download and upload media. Without a matching Worker heartbeat, submissions receive a “No worker available” message. The single application entry point is `src/main.py`.
+Users of the same Bot share cached Telegram media. The cache key includes URL, quality, upload format and `AUDIO_FORMAT`. A hit resends the cached file ID to the requesting chat; an invalid reference falls back to a new download. Changing quality or format can require a new download. Cached content has no automatic expiration, so a URL whose content changes can return older media. Use separate Redis databases for different Bots.
 
-Install Python 3.12, uv, FFmpeg (including ffprobe), and a local Redis service. Start Redis with authentication and persistence, then configure the repository root `.env` with Telegram credentials and Redis addresses reachable from your local processes. The Compose hostname `redis` normally works only inside the Compose network; replace it with the actual local host and port. For example, using a URL-encoded password in the placeholders below:
+### Demo download limit
 
 ```dotenv
-REDIS_HOST=127.0.0.1
-CELERY_BROKER_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/0
-CACHE_REDIS_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/1
-TASK_REDIS_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/1
-DB_DSN=sqlite:///ytdlbot.sqlite
+DEMO_MODE=true
+DAILY_DOWNLOAD_LIMIT=3
+```
+
+Each initiating user can receive up to three successful non-cached requests per UTC day with this configuration. An album counts once. Download failures consume no quota, and cached deliveries remain available without consuming quota. Invalid cached references fall back to an ordinary download that consumes quota on success.
+
+Successful counts reset at **00:00 UTC** (08:00 Beijing time). Redis server time determines the day. Workers use atomic Redis Lua operations to reserve capacity before a non-cached upload, commit a confirmed delivery and release a definite rejection. Outstanding reservations participate in the limit across Workers and remain reserved across midnight; successful delivery counts on the confirmation day. Admission happens before upload, so a request may download locally before it is refused.
+
+Set `DEMO_MODE=false` to skip quota checks and quota Redis operations. The code default is false; `.env.example` enables it. Configure all Bot/Worker nodes consistently and recreate containers after changes.
+
+An unknown upload outcome (network timeout, process crash or failure to record a successful send) retains its reservation until manually reconciled against Telegram and task state. It is not a confirmed success. Do not automatically clear reservations while a Worker may still deliver. Telegram delivery and Redis cannot form one atomic transaction. See the operational notes below.
+
+### Personal usage
+
+`/usage` shows successful requests, file count and delivered bytes for today, this week, this month, this year and all time, plus all-time cache hits and the first recorded delivery date. Periods use **UTC+8**, with weeks beginning on Monday; this differs from the Demo quota's UTC day.
+
+Cached deliveries count toward usage. An album counts as one request and multiple files. Statistics start with this feature, have no historical backfill and can take a few seconds to appear. Workers put confirmed delivery events in shared Redis; the Bot collects them into SQLite every five seconds with task-ID deduplication. A crash between Telegram delivery and recording the event can still lose a usage record.
+
+## Deployment status
+
+This checkout has not completed production acceptance. Download-process egress isolation, a hard disk quota, a complete job time limit and log redaction remain unverified. The supplied Compose network allows downloads to reach private services; URL validation alone does not isolate downloader subprocesses. Enforce and test download egress restrictions and resource limits before accepting untrusted requests. Real Telegram delivery and multi-host deployment also remain unverified. See [ARCHITECTURE.md](ARCHITECTURE.md) and [deployment progress](plans/phase-04-deployment.md).
+
+## Deploy on one host with Docker Compose
+
+### 1. Get the source and credentials
+
+Install Docker with the Compose plugin, then run:
+
+```sh
+git clone https://github.com/tgbot-collection/ytdlbot.git
+cd ytdlbot
+cp .env.example .env
+mkdir -p data
+chmod 600 .env
+```
+
+Create a Telegram bot through `@BotFather` to obtain `BOT_TOKEN`. Obtain a Telegram application `APP_ID` and `APP_HASH` from [my.telegram.org](https://my.telegram.org). Set `OWNER` to your numeric Telegram user ID (multiple IDs can be comma-separated).
+
+Edit `.env`; keep the other example settings unless you need to change them:
+
+```dotenv
+APP_ID=YOUR_NUMERIC_APP_ID
+APP_HASH=YOUR_APP_HASH
+BOT_TOKEN=YOUR_BOT_TOKEN
+OWNER=YOUR_NUMERIC_USER_ID
+# Empty permits all users to submit downloads; restrict during initial testing.
+AUTHORIZED_USER=YOUR_NUMERIC_USER_ID
+
+# Generate a password, for example with: openssl rand -hex 32
+REDIS_PASSWORD=YOUR_RANDOM_HEX_PASSWORD
+CELERY_BROKER_URL=redis://:YOUR_RANDOM_HEX_PASSWORD@redis:6379/0
+CACHE_REDIS_URL=redis://:YOUR_RANDOM_HEX_PASSWORD@redis:6379/1
+TASK_REDIS_URL=redis://:YOUR_RANDOM_HEX_PASSWORD@redis:6379/1
+
+WORKER_CONCURRENCY=2
 WORKER_QUEUES=downloads
 QUEUE_DIRECT=downloads
 QUEUE_GENERIC=downloads
 QUEUE_SPECIAL=downloads
-WORKER_SESSION_DIR=data/worker-sessions
 WORKER_SESSION_ID=auto
+AUDIO_FORMAT=m4a
+DEMO_MODE=true
+DAILY_DOWNLOAD_LIMIT=3
 ```
 
-Replace the placeholder with the password configured on your Redis server; do not paste this example over your Telegram credentials. Keep broker, cache and task-state configuration consistent between Bot and Workers. The supplied Compose Redis has no published port, so starting that service alone does not make it reachable at `127.0.0.1:6379` from the host.
+Replace every placeholder. Use the same Redis password in all four places. Hex avoids URL-encoding issues; other passwords must be URL-encoded in URLs. The hostname `redis` is for containers on this Compose network. It does not refer to a host Redis service.
 
-From the repository root, install dependencies:
+`AUTHORIZED_USER` restricts download handlers only; other commands and settings callbacks are not covered. Keep `.env`, Telegram sessions, cookies and backups private.
+
+### 2. Configure Redis persistence and authentication
+
+The checked-in `docker-compose.yml` starts Redis without authentication or explicit AOF/no-eviction settings. Setting `REDIS_PASSWORD` alone does not configure that server. Create `compose.override.yml` beside it:
+
+```yaml
+services:
+  redis:
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - always
+      - --maxmemory-policy
+      - noeviction
+```
+
+Compose loads this override automatically for the commands below. Keep it with your deployment configuration. Redis task claims, pending usage events and quota reservations depend on durable storage and no eviction. No Redis port is published by the supplied Compose file; do not expose it to the public internet.
+
+### 3. Build and start
+
+```sh
+docker compose config --quiet
+docker compose up --build -d redis ytdl worker
+docker compose ps
+docker compose logs --tail=100 ytdl worker
+```
+
+Explicit service names start Redis, one Bot and one Worker. Build from the current checkout to include its changes. The Docker image includes FFmpeg, ffprobe and Deno. Initial Telegram authorization requires valid credentials and connectivity; respect any FloodWait instead of repeatedly recreating sessions.
+
+After the first Worker is working, scale on the same host if needed:
+
+```sh
+docker compose up -d --scale worker=2 redis ytdl worker
+```
+
+Keep one Bot instance. Each Worker allocates a separate persistent session slot from the local `worker-sessions` volume. `WORKER_CONCURRENCY=2` means two task threads per Worker; two such Workers provide four task slots. The code default is currently **10**, while `.env.example` sets **20**, so set an explicit value appropriate to your host. All threads in a Worker share one Kurigram client; Telegram transfer limits apply independently.
+
+### 4. Verify the deployment
+
+1. Open your bot in Telegram and send `/start` and `/ping`.
+2. Choose quality/format with `/settings`.
+3. Submit a small public media URL you own or are authorized to test, using `/direct URL` for a direct file. Loopback/private download URLs are rejected. Confirm actual delivery in Telegram.
+4. Repeat the same URL/settings to check cache delivery, then inspect `/usage` after a few seconds.
+5. With Demo mode enabled, check the limit using distinct uncached requests; cached repeats do not consume quota.
+
+Health checks cover local process readiness and Redis access. They do not prove that broker consumption or Telegram uploads work. A “No worker available” response means there is no matching queue heartbeat; check Worker startup, queue names and shared task Redis connectivity.
+
+### 5. Stop or change configuration
+
+```sh
+# Recreate Bot and Workers after editing .env; restart alone retains old container environment.
+docker compose up -d --force-recreate ytdl worker
+
+# Stop the stack while retaining named volumes.
+docker compose down
+```
+
+Allow active downloads to finish before recreating Workers. Do not add `-v` to `down` if you need the stored data. If you changed Redis server settings, recreate Redis too during a planned maintenance window.
+
+### Stored data and sessions
+
+| Data | Compose location | Notes |
+| --- | --- | --- |
+| Settings and personal usage | `./data/ytdlbot.sqlite` | Bot runs Alembic migrations at startup; Workers do not open this file |
+| Broker, cache, task state and quota | `redis-data` named volume | Use the Redis override above and back up consistently |
+| Worker Telegram sessions | `worker-sessions` named volume | Survives recreation while the volume is retained |
+| Bot Telegram session | `/app/bot.session` in the Bot container | Current Compose does not persist this path; recreation can require authorization again |
+
+Worker slots use file locks and require a local Linux/macOS filesystem. Do not use network filesystems or copy live sessions between hosts. `WORKER_SESSION_ID=auto` leases any available local slot; explicit IDs must be unique within that session directory. Old in-memory sessions cannot be recovered after process exit. The old `main.session` is not automatically migrated to `bot.session`.
+
+### Flower monitoring
+
+Flower is read-only and binds host port 5555 to loopback. It is currently a normal Compose service, **not gated by a profile**; `docker compose up -d` without service names starts it too. To start it deliberately:
+
+```dotenv
+FLOWER_BASIC_AUTH=YOUR_USER:YOUR_PASSWORD
+```
+
+```sh
+docker compose up --build -d flower
+```
+
+Open [http://127.0.0.1:5555](http://127.0.0.1:5555). Without `FLOWER_BASIC_AUTH`, local access is unauthenticated. Remote control and inspection are disabled, so queue and active-task inspection are unavailable. Use on a trusted host.
+
+## Deploy Workers on remote hosts
+
+First provide an authenticated Redis endpoint reachable through a protected VPN/private network or TLS (`rediss://`). The single-host Compose Redis has no published port; it cannot be reached remotely as supplied. The remote Redis must provide durable persistence and no eviction. Protect all broker/cache/task-state connections.
+
+On each remote Linux/macOS host:
+
+1. Check out the same application revision and copy `.env.example` to a private `.env`.
+2. Supply the same Telegram credentials, `OWNER`, Redis endpoints, Demo settings and `AUDIO_FORMAT` as the Bot host. Use the same broker database, cache database and task-state database across nodes.
+3. Set `WORKER_QUEUES` to match the Bot's producer routes. Keep `WORKER_SESSION_ID=auto` for automatic local slots.
+4. Build the current image locally, then start the Worker-only Compose file:
+
+```sh
+docker build -t bennythink/ytdlbot .
+docker compose -f compose.worker.yml config --quiet
+docker compose -f compose.worker.yml up -d worker
+docker compose -f compose.worker.yml logs --tail=100 worker
+```
+
+The remote file has no `build` section, so build or transfer the exact matching image first. Each host retains its own local `worker-sessions` volume. Do not share the Bot's SQLite database or copy a live Telegram session across hosts. If you run the Bot host's Redis service, point it and all Workers to the endpoint you deliberately provisioned; a remote Worker does not start Redis for you.
+
+## Run locally without Docker
+
+Install Python 3.12, uv, FFmpeg (including ffprobe), and Redis. Run from the repository root so `.env` and relative paths are consistent. Start a local Redis server with authentication, AOF persistence and no eviction. The supplied Compose Redis is not reachable from the host at `127.0.0.1:6379` because it has no published port.
+
+Copy `.env.example` to `.env`, fill the Telegram credentials and configure URLs for your actual local Redis:
+
+```dotenv
+CELERY_BROKER_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/0
+CACHE_REDIS_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/1
+TASK_REDIS_URL=redis://:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:6379/1
+DB_DSN=sqlite:///ytdlbot.sqlite
+WORKER_SESSION_DIR=data/worker-sessions
+WORKER_SESSION_ID=auto
+WORKER_CONCURRENCY=2
+```
+
+Install dependencies, then start the Bot and Worker in separate terminals:
 
 ```sh
 uv sync --locked
-```
-
-In terminal 1, start the Bot:
-
-```sh
 make bot
 ```
-
-In terminal 2, start a Worker:
 
 ```sh
 make worker
 ```
 
-To run Flower locally, run `make flower` in a third terminal and visit http://127.0.0.1:5555. Authentication is optional; set `FLOWER_BASIC_AUTH=user:password` in `.env` to enable it. Flower uses the same Redis broker as the Worker and runs in read-only mode.
+These targets run `uv run --locked python src/main.py --mode bot|worker`. With the virtual environment activated, you can run those Python commands directly. `make flower` starts Flower locally at `127.0.0.1:5555`.
 
-The Bot and Worker entry point is `src/main.py`; Bot handlers and mode selection are defined there. Use `python src/main.py --help` for usage. With dependencies already installed, no uv prefix or PYTHONPATH assignment is necessary.
+The entry point is `src/main.py`; `--mode` overrides `MODE`, which falls back to legacy `ROLE`, then `bot`. There is no in-process download mode and no session-name CLI option. Local Bot sessions are stored beside the script (`src/bot.session`); Workers use their configured session directory. Keep each process running and stop with Ctrl+C.
 
-Mode selection supports both CLI and environment configuration: `--mode` overrides `MODE` (system environment, then `.env`), and the default is `bot`. `ROLE` remains a fallback only for older environment configurations. The old `--role` and `--session-name` command-line flags have been removed.
+## Configuration reference
 
-Session names are inferred from the mode: Bot uses `bot.session`; each Worker uses `worker.session` inside a separate persistent slot directory. Starting more Workers with the same command automatically allocates separate slots, so same filenames do not share a SQLite database. No session-name parameter is needed. A duplicate Bot instance is rejected by a file lock rather than opening the same session concurrently.
+The application loads the repository working directory's `.env` without overriding existing process environment variables. Compose loads `.env` into containers; explicit Compose `environment` entries override those values. In particular, Compose sets role-specific `MODE`, the Bot's `DB_DSN`, and the Worker's `WORKER_SESSION_DIR`. See [.env.example](.env.example) for the complete example.
 
-Each Worker uses the Celery `threads` pool with `WORKER_CONCURRENCY=2` by default. Its task threads share one Kurigram client and one persistent Telegram session. Kurigram still limits file transfers independently. Set `WORKER_CONCURRENCY=1` to run one task at a time.
+| Variable | Meaning |
+| --- | --- |
+| `APP_ID`, `APP_HASH`, `BOT_TOKEN`, `OWNER` | Required by startup validation, including on Workers |
+| `AUTHORIZED_USER` | Optional comma-separated user IDs allowed to submit downloads |
+| `DB_DSN` | Bot SQLite URL; Compose sets `sqlite:////data/ytdlbot.sqlite` |
+| `CELERY_BROKER_URL` | Shared Celery broker; normally Redis database 0 |
+| `CACHE_REDIS_URL` | Shared media cache; normally Redis database 1 |
+| `TASK_REDIS_URL` | Shared task state, heartbeat, pending usage and Demo quota; falls back to cache URL |
+| `WORKER_CONCURRENCY` | Task threads per Worker; set explicitly |
+| `WORKER_QUEUES` | Comma-separated queues consumed by a Worker |
+| `QUEUE_DIRECT`, `QUEUE_GENERIC`, `QUEUE_SPECIAL` | Producer routes; default `downloads` |
+| `WORKER_SESSION_DIR`, `WORKER_SESSION_ID` | Local persistent Worker session pool and slot selection |
+| `TASK_MAX_SECONDS` | Whole-Worker watchdog threshold per task, 1–7199 seconds; default 3600 |
+| `AUDIO_FORMAT` | Extracted audio format; default `m4a` |
+| `DEMO_MODE`, `DAILY_DOWNLOAD_LIMIT` | Enable daily non-cached delivery limit and set its positive integer size |
+| `FLOWER_BASIC_AUTH` | Optional single `user:password` for Flower |
 
-Run all commands from the repository root to load the same `.env` and use consistent relative database/session paths. Keep the processes running and stop each with Ctrl+C. Reuse authorized Workers during tests and respect any active FloodWait. The Bot previously used `main.session`; switching to the new `bot` name requires an initial login unless you migrate the old file while all its users are stopped. Do not rename or copy a live session.
+`REDIS_PASSWORD` in the tutorial is consumed by the Compose override, not automatically by Python Redis clients; configure their URLs too. `REDIS_HOST` is a legacy cache fallback. `WORKERS` and `ENABLE_FFMPEG` are retained fields but do not control the Celery pool or toggle FFmpeg. Media size and caption limits are constants.
 
-## Single-host test environment
+## Operations, upgrades and rollback
 
-Install Docker and the Compose plugin. From the repository directory, after configuring `.env`:
-
-```sh
-docker compose config --quiet
-docker compose up --build -d
-docker compose up -d --scale worker=2
-docker compose ps
-```
-
-These commands start Redis, Bot and two Workers; each Worker leases its own persistent Telegram session from the local `worker-sessions` volume. Credentials and network access to Telegram are required. The Bot stores settings in `./data/ytdlbot.sqlite`; Redis data is in the Compose volume. The Worker gets user settings in each task and does not use the Bot SQLite file. Health checks are limited: they do not prove that broker delivery or Telegram uploads work. To stop without deleting data, run `docker compose down` (do not add `-v`).
-
-Worker sessions survive container restarts, recreation, and `docker compose down` followed by `up`, provided the named volume is retained. Each process holds an exclusive file lock on its slot. Automatic slots belong to the local pool rather than container hostnames; a restarted instance may reuse another available session. Do not delete the volume with `down -v` or copy live sessions between hosts.
-
-For non-Compose runs, `WORKER_SESSION_DIR` defaults to `data/worker-sessions`. `WORKER_SESSION_ID=auto` allocates a reusable free slot. To fix an identity, set a unique ID such as `node-a`; two processes using the same ID in the same directory are rejected. Sessions require a local Linux/macOS filesystem with file locking; do not use network storage. Remote hosts retain their own local session volumes. Keep session files private, like credentials.
-
-Old in-memory sessions cannot be recovered after process exit. New slots require a first login: wait for any outstanding Telegram FloodWait before deploying, start only the required instances, and reuse them for later tests. Persistence reduces repeated authorization but does not bypass Telegram limits. The Bot now uses the mode-derived name `bot`; existing `main.session` files are not automatically moved.
-
-The optional, read-only Flower UI runs only on localhost. Set `FLOWER_BASIC_AUTH` to a unique `user:password` if authentication is desired, restart all Workers on the current image, then run `docker compose --profile monitoring up -d flower`. With authentication unset, anyone with local access can open Flower. Remote control is disabled; queue and active-task inspection are unavailable. Use only on a trusted host.
-
-## Remote Workers
-
-On the Bot host use the single-host setup, and on each remote host use the same image and `compose.worker.yml` with its own `.env`:
+Task state is shared in Redis. Query a task ID shown by the Bot:
 
 ```sh
-docker compose -f compose.worker.yml config --quiet
-docker compose -f compose.worker.yml up -d
+docker compose exec worker python -m task_state TASK_ID
 ```
 
-Point `CELERY_BROKER_URL`, `CACHE_REDIS_URL`, and `TASK_REDIS_URL` on all hosts to the same authenticated Redis databases, using a protected VPN/private network or TLS (`rediss://`). Set matching producer routes and `WORKER_QUEUES`. The local Compose Redis has no published port; remote access requires a separately protected Redis endpoint. Remote Redis must provide durable persistence and no eviction equivalent to the local AOF configuration. Never share the SQLite file over a network filesystem.
+Stale running/uploading work is displayed as uncertain without changing its stored state. Non-queued tasks are not automatically replayed; the application does not automatically retry downloads/uploads. Check the Worker and destination chat before a manual retry, including after uncertain queue publication. A task exceeding `TASK_MAX_SECONDS` terminates the entire Worker, interrupting its other active tasks too; downloader subprocesses may survive.
 
-## Upgrade and rollback
+Demo reservations are stored at `ytdl:demo:quota:<user_id>` with `day`, `success`, `pending` and `task:<task_id>` fields. Unknown outcomes retain reservations rather than resetting them at midnight. Reconcile both actual delivery and Worker activity before making coordinated corrections; deleting a key can erase confirmed usage and permit extra deliveries.
 
-1. Stop submissions and allow active tasks to finish. Check the target chat and shared task state before handling incomplete work; upload results may be uncertain. Back up the existing database, Redis persistent data and configuration securely using database-consistent backups while their writers are stopped. Record the existing image digest or commit.
-2. The Bot applies Alembic migrations at startup. A fresh database stores settings in one `chat_settings` table. Legacy tables are left untouched, but their settings are not migrated; the new table starts with defaults. To keep old settings, plan and verify a separate migration before upgrading.
-3. Update the checkout/image and configuration, then start the test environment above and verify settings and delivery with local media or an authorized test resource. Do not use YouTube success as the acceptance criterion. Do not delete the old database or backups.
-4. If rollback is needed, stop all roles, restore the matching previous image and consistent data backups, and start the prior deployment using its own configuration. Restoring Redis to an earlier point can lose task claims and cause duplicate delivery; reconcile all affected tasks and chats before processing resumes. Verify compatibility before using a newer SQLite database with an older version; restoring its matching backup is safer.
+For an upgrade:
 
-Task state is shared in Redis. Query it with `docker compose exec worker python -m task_state TASK_ID`. A stale running/uploading task may be displayed as uncertain; this does not modify it. Check the Worker and destination chat before any manual retry. If any task exceeds `TASK_MAX_SECONDS`, the watchdog stops the Worker process, interrupting all its in-flight tasks. Downloader subprocesses may survive.
+1. Stop new submissions, let active tasks finish and reconcile uncertain tasks. Record the current commit/image digest.
+2. Stop writers and securely back up SQLite, Redis persistence, sessions and configuration consistently. Bot startup applies Alembic migrations. Current tables include `chat_settings` and `download_usage`; legacy tables are retained, but legacy settings are not migrated.
+3. Update source/images on all nodes, rebuild and recreate services, then verify with local media or an authorized test resource. Restart both Bot and Workers when deploying shared event or quota changes.
+4. To roll back, stop all roles and restore matching application/data backups. Restoring old Redis data can lose claims and cause duplicate delivery; reconcile affected chats before processing resumes. Verify database compatibility before running an older image against newer SQLite data.
 
 ## Local checks
 
-With Python 3.12, uv, FFmpeg and Redis available:
+Tests use mocks and local resources. Redis integration tests require `redis-server`; media checks require FFmpeg. Passing checks does not establish real Telegram deployment acceptance.
 
 ```sh
-UV_CACHE_DIR=/tmp/ytdl-uv uv sync --locked
-UV_CACHE_DIR=/tmp/ytdl-uv PYTHONPATH=src uv run --locked python -m unittest discover -s tests
-UV_CACHE_DIR=/tmp/ytdl-uv uv run --locked ruff check src tests
-UV_CACHE_DIR=/tmp/ytdl-uv uv run --locked ruff format --check .
+uv sync --locked
+DEMO_MODE=false PYTHONPATH=src uv run --locked python -m unittest discover -s tests
+uv run --locked ruff check src tests
+uv run --locked ruff format --check .
 ```
 
-Ruff configuration is in `pyproject.toml`. Run `uv run --locked ruff format .` to format Python files. Audio mode extracts an audio-only file using FFmpeg, including for direct media URLs; the source must contain audio.
-
-Tests use mocks or local resources; passing them does not establish a real Telegram deployment. See [Phase 5](plans/phase-05-release.md) for release acceptance and outstanding checks.
+The Demo-specific tests enable quota behavior explicitly. The currently recorded full-suite limitation is a Worker default-concurrency assertion expecting 2 while the code defaults to 10. See [PLAN.md](PLAN.md) and [release acceptance](plans/phase-05-release.md) for current results and outstanding checks.
 
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE).
-
-### Personal usage
-
-Use `/usage` to view your own successful requests, file count and delivered size for today,
-this week, this month, this year and all time, plus all-time cache hits and the first recorded
-delivery date. Weeks begin on Monday; all periods use Beijing time (UTC+8).
-Cached deliveries count toward usage; an album counts as one request and multiple files.
-Statistics start with this feature and may take a few seconds to update.
-
-The Bot automatically migrates its SQLite database on startup and collects confirmed delivery
-records from the shared task Redis. Restart both Bot and Workers when deploying this feature.
-Keep the Bot database volume and durable task Redis backed up. Workers do not access the SQLite file.
-
-The Bot also updates its default Telegram command menu automatically after login on every
-startup, with English descriptions. No manual BotFather command setup is required. A menu update
-failure is logged and does not prevent downloads; the next startup attempts the update again.
-Existing chat-specific or language-specific command menus take precedence over this default menu.
-
-## Demo download limit
-
-Set `DEMO_MODE=true` and `DAILY_DOWNLOAD_LIMIT=3` in `.env` on all Bot/Worker nodes (restart after changes). With `DEMO_MODE=false` (the code default), quota Redis operations are skipped. The example configuration enables demo mode.
-
-Each initiating user can receive at most three successful non-cached download requests per UTC day. An album counts once. Cached deliveries remain available at the limit and do not consume quota; invalid cached references fall back to a normal charged delivery. Download failures consume no quota. Admission occurs immediately before media upload, so a request may download locally before being refused.
-
-Workers use one atomic Redis Lua script against shared `TASK_REDIS_URL` (fallback `CACHE_REDIS_URL`) to reserve slots, commit confirmed deliveries and release definite failures. Redis server time determines the UTC day, resetting successful counts at 00:00; outstanding uploads still reserve capacity across midnight and count on the day delivery is confirmed. Every Worker must use identical demo settings and shared durable, non-evicting Redis. Redis failures prevent new non-cached uploads.
-
-An unknown upload outcome (network timeout, process crash, or failure to record a successful send) retains its reservation to avoid exceeding the limit. It is not counted as a confirmed success, but requires manual reconciliation against Telegram and task state. Reservations are stored in `ytdl:demo:quota:<user_id>` as `task:<task_id>` fields plus a `pending` counter; never clear them while a Worker may still deliver. Telegram delivery and Redis cannot form a single atomic transaction.
