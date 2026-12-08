@@ -4,11 +4,7 @@ services:
     restart: unless-stopped
     volumes:
       - redis-data:/data
-    healthcheck:
-      test: [CMD-SHELL, 'redis-cli ping']
-      interval: 10s
-      timeout: 5s
-      retries: 3
+
 
   ytdl:
     image: bennythink/ytdlbot
@@ -27,8 +23,7 @@ services:
       retries: 3
       start_period: 90s
     depends_on:
-      redis:
-        condition: service_healthy
+      - redis
 
   worker:
     image: bennythink/ytdlbot
@@ -48,11 +43,10 @@ services:
       start_period: 90s
     stop_grace_period: 5m
     depends_on:
-      redis:
-        condition: service_healthy
+      - redis
 
   flower:
-    profiles: [monitoring]
+    # profiles: [monitoring]
     image: bennythink/ytdlbot
     build: .
     env_file: [.env]
@@ -62,8 +56,7 @@ services:
     ports: ["127.0.0.1:5555:5555"]
     restart: unless-stopped
     depends_on:
-      redis:
-        condition: service_healthy
+      - redis
 
 volumes:
   redis-data:
