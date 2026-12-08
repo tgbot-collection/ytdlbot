@@ -9,6 +9,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
   ytdl:
     image: bennythink/ytdlbot
     build: .
@@ -28,6 +29,7 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+
   worker:
     image: bennythink/ytdlbot
     build: .
