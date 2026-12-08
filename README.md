@@ -14,7 +14,7 @@ For Compose, generate a Redis password and set `REDIS_PASSWORD` and the password
 
 ## Run locally without Docker
 
-The application always uses Celery for downloads; there is no switch to run downloads inside the Bot process. Running `python src/main.py` from the repository root starts only the Bot, which submits tasks to Redis. A separate application Worker must be running to download and upload media. Without a matching Worker heartbeat, submissions receive a “No worker available” message. The source entry point is `src/main.py`, not a root-level `main.py`.
+The application always uses Celery for downloads; there is no switch to run downloads inside the Bot process. Running `python main.py` from the repository root starts the Bot by default, which submits tasks to Redis. Use `python main.py --role worker` to run a Worker. A separate application Worker must be running to download and upload media. Without a matching Worker heartbeat, submissions receive a “No worker available” message. The single application entry point is the repository root `main.py`.
 
 Install Python 3.12, uv, FFmpeg (including ffprobe), and a local Redis service. Start Redis with authentication and persistence, then configure the repository root `.env` with Telegram credentials and Redis addresses reachable from your local processes. The Compose hostname `redis` normally works only inside the Compose network; replace it with the actual local host and port. For example, using a URL-encoded password in the placeholders below:
 
@@ -43,18 +43,18 @@ uv sync --locked
 In terminal 1, start the Bot:
 
 ```sh
-uv run --locked python src/role.py --role bot
+uv run --locked python main.py --role bot
 ```
 
 In terminal 2, start one solo Worker:
 
 ```sh
-uv run --locked python src/role.py --role worker
+uv run --locked python main.py --role worker
 ```
 
-Optionally run the same Worker command in another terminal: automatic session allocation gives it a separate persistent session. For a fixed identity, add `WORKER_SESSION_ID=node-a` to one command and `WORKER_SESSION_ID=node-b` to the other. Do not reuse the same explicit ID concurrently. Keep these processes running; stop each with Ctrl+C when finished. Use the application `role.py` entry point rather than a bare `celery worker` command so Telegram sessions, heartbeat and shutdown cleanup are initialized correctly.
+Optionally run the same Worker command in another terminal: automatic session allocation gives it a separate persistent session. For a fixed identity, add `WORKER_SESSION_ID=node-a` to one command and `WORKER_SESSION_ID=node-b` to the other. Do not reuse the same explicit ID concurrently. Keep these processes running; stop each with Ctrl+C when finished. Use the application `main.py` entry point rather than a bare `celery worker` command so Telegram sessions, heartbeat and shutdown cleanup are initialized correctly.
 
-Run all commands from the repository root so they load the same `.env` and use consistent relative database and session paths. Role selection supports both command-line arguments and environment variables: `--role` takes precedence over `ROLE` (system environment, then `.env`), and the default is `bot`. For example, `ROLE=worker uv run --locked python src/role.py` is still supported. Use `uv run --locked python src/role.py --help` to see usage without logging in. With dependencies already installed in your active Python environment, `python src/role.py --role worker` also works; no `PYTHONPATH` assignment is needed for this script entry point. `src/main.py` remains the Bot-only legacy entry point; use `src/role.py` for role selection. Reuse running Workers during testing; each newly allocated session needs an initial Telegram login, and any active FloodWait must be respected.
+Run all commands from the repository root so they load the same `.env` and use consistent relative database and session paths. Role selection supports both command-line arguments and environment variables: `--role` takes precedence over `ROLE` (system environment, then `.env`), and the default is `bot`. For example, `ROLE=worker uv run --locked python main.py` is still supported. Use `uv run --locked python main.py --help` to see usage without logging in. With dependencies already installed in your active Python environment, `python main.py --role worker` also works; no `PYTHONPATH` assignment is needed for this script entry point. Bot handlers live in `src/bot.py` and are loaded only when the Bot role is selected. Reuse running Workers during testing; each newly allocated session needs an initial Telegram login, and any active FloodWait must be respected.
 
 ## Single-host test environment
 

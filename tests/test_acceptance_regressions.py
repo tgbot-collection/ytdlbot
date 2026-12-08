@@ -16,7 +16,7 @@ from pyrogram.types import Message
 
 class AcceptanceRegressions(unittest.TestCase):
     def test_reply_calls_match_installed_kurigram(self):
-        tree = ast.parse(Path("src/main.py").read_text())
+        tree = ast.parse(Path("src/bot.py").read_text())
         checked = 0
         for call in ast.walk(tree):
             if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
@@ -27,11 +27,11 @@ class AcceptanceRegressions(unittest.TestCase):
         self.assertGreater(checked, 0)
 
     def test_ping_edits_one_message_without_deleting_it(self):
-        from main import ping_handler
+        from bot import ping_handler
 
         client = Mock()
         client.send_message.return_value = SimpleNamespace(chat=SimpleNamespace(id=1), id=42)
-        with patch("main.time.perf_counter", side_effect=[1.0, 1.25]):
+        with patch("bot.time.perf_counter", side_effect=[1.0, 1.25]):
             ping_handler(client, SimpleNamespace(chat=SimpleNamespace(id=1)))
         client.send_message.assert_called_once_with(1, "Starting Ping...")
         client.edit_message_text.assert_called_once_with(chat_id=1, message_id=42, text="Ping: 250.00 ms")
