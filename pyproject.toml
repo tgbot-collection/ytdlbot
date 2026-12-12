@@ -12,7 +12,7 @@ dependencies = [
     "filetype>=1.2.0",
     "beautifulsoup4>=4.15.0",
     "fakeredis>=2.41.0",
-    "redis==5.2.1",
+    "redis==8.2.0",
     "requests>=2.34.2",
     "tqdm>=4.70.1",
     "token-bucket>=0.4.0",
